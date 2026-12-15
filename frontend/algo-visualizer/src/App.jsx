@@ -6,6 +6,8 @@ import Toolbar from './components/Toolbar.jsx';
 import CodeEditor from './components/CodeEditor.jsx';
 import PlaybackControls from './components/PlaybackControls.jsx';
 import VariablesPanel from './components/VariablesPanel.jsx';
+import CallStackPanel from './components/CallStackPanel.jsx';
+import RecursionTreeView from './components/RecursionTreeView.jsx';
 import OutputPanel from './components/OutputPanel.jsx';
 import ErrorBanner from './components/ErrorBanner.jsx';
 
@@ -242,16 +244,31 @@ export default function App() {
           )}
 
           {isViewingTrace && (
-            <VariablesPanel
-              steps={steps}
-              stepIndex={playback.stepIndex}
-              prevStepIndex={playback.prevStepIndex}
-              currentStep={currentStep}
-              prevStep={prevStep}
-              sourceLine={currentSourceLine}
-              speed={playback.speed}
-              animationsEnabled={animationsEnabled}
-            />
+            <>
+              <VariablesPanel
+                steps={steps}
+                stepIndex={playback.stepIndex}
+                prevStepIndex={playback.prevStepIndex}
+                currentStep={currentStep}
+                prevStep={prevStep}
+                sourceLine={currentSourceLine}
+                speed={playback.speed}
+                animationsEnabled={animationsEnabled}
+              />
+
+              <RecursionTreeView
+                steps={steps}
+                stepIndex={playback.stepIndex}
+                speed={playback.speed}
+                animationsEnabled={animationsEnabled}
+              />
+
+              <CallStackPanel
+                currentStep={currentStep}
+                speed={playback.speed}
+                animationsEnabled={animationsEnabled}
+              />
+            </>
           )}
 
           <OutputPanel stdout={currentStdout} />

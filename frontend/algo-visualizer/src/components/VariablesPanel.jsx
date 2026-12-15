@@ -3,15 +3,16 @@ import {
   Box,
   Chip,
   Divider,
+  FormControl,
+  MenuItem,
   Paper,
+  Select,
   Stack,
-  ToggleButton,
-  ToggleButtonGroup,
   Typography,
 } from '@mui/material';
-import BarChartIcon from '@mui/icons-material/BarChart';
-import ViewModuleIcon from '@mui/icons-material/ViewModule';
 import ArrayView from './ArrayView.jsx';
+import Array2DView from './Array2DView.jsx';
+import StackQueueView from './StackQueueView.jsx';
 import { buildArrayTimeline } from '../animation/diff';
 
 function formatScalar(val) {
@@ -27,11 +28,6 @@ function formatScalar(val) {
       .map(([k, v]) => `${k}: ${formatScalar(v)}`);
     return `${val.class || 'Object'} { ${pairs.join(', ')} }`;
   }
-  if (val.type === 'array2d') {
-    const rows = val.elements || [];
-    const cols = rows[0]?.elements?.length || 0;
-    return `Mảng 2D [${rows.length}×${cols}]`;
-  }
   return String(val.value ?? '');
 }
 
@@ -41,15 +37,26 @@ function valueEquals(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-function findArrayInStep(step, name) {
+function findVarInStep(step, name, expectedType) {
   const stack = step?.stack;
   if (!stack || stack.length === 0) return null;
   const top = stack[stack.length - 1];
-  if (top?.locals?.[name]?.type === 'array') return top.locals[name];
+  if (top?.locals?.[name]?.type === expectedType) return top.locals[name];
   for (let i = stack.length - 2; i >= 0; i--) {
-    if (stack[i]?.locals?.[name]?.type === 'array') return stack[i].locals[name];
+    if (stack[i]?.locals?.[name]?.type === expectedType) return stack[i].locals[name];
   }
   return null;
+}
+
+function inferDefaultArrayMode(name, val) {
+  if (val.kind === 'queue' || /^(q|queue|que|deque)$/i.test(name)) return 'queue';
+  if (val.kind === 'stack' || /^(st|stk|stack)$/i.test(name)) return 'stack';
+  const elems = val.elements || [];
+  const isNumeric =
+    elems.length > 0 &&
+    elems.every((e) => (e.type === 'int' || e.type === 'double') && typeof e.value === 'number');
+  if (/^(visited|vis|dist|parent|par|order|path)$/i.test(name)) return 'cells';
+  return isNumeric ? 'bars' : 'cells';
 }
 
 export default function VariablesPanel({
@@ -76,8 +83,9 @@ export default function VariablesPanel({
   const prevLocals = prevTopFrame?.locals || {};
 
   const entries = Object.entries(locals);
-  const scalars = entries.filter(([, v]) => v?.type !== 'array');
+  const scalars = entries.filter(([, v]) => v?.type !== 'array' && v?.type !== 'array2d');
   const arrays = entries.filter(([, v]) => v?.type === 'array');
+  const arrays2d = entries.filter(([, v]) => v?.type === 'array2d');
 
   const arrayNamesKey = arrays.map(([n]) => n).join(',');
   const timelines = useMemo(() => {
@@ -89,7 +97,6 @@ export default function VariablesPanel({
   }, [steps, arrayNamesKey]);
 
   const handleModeChange = (varName, nextMode) => {
-    if (!nextMode) return;
     setViewModes((prev) => ({ ...prev, [varName]: nextMode }));
   };
 
@@ -161,28 +168,27 @@ export default function VariablesPanel({
             </Stack>
           )}
 
-          {scalars.length > 0 && arrays.length > 0 && <Divider />}
+          {scalars.length > 0 && (arrays.length > 0 || arrays2d.length > 0) && <Divider />}
 
           {arrays.map(([name, val]) => {
             const timeline = timelines[name];
             const stableIds = timeline?.idsByStep?.[stepIndex] || null;
             const sortedIndices = timeline?.sortedIndicesByStep?.[stepIndex] || null;
 
-            const prevArrVal = prevStep ? findArrayInStep(prevStep, name) : null;
-            // Look back 2 steps in travel direction to detect 3-line temp swaps
+            const prevArrVal = prevStep ? findVarInStep(prevStep, name, 'array') : null;
             const earlierIdx =
               prevStepIndex >= 0
                 ? prevStepIndex + (prevStepIndex - stepIndex)
                 : stepIndex - 2;
             const earlierArrVal =
               earlierIdx >= 0 && earlierIdx < steps.length
-                ? findArrayInStep(steps[earlierIdx], name)
+                ? findVarInStep(steps[earlierIdx], name, 'array')
                 : null;
 
             const isNumeric = (val.elements || []).every(
               (e) => (e.type === 'int' || e.type === 'double') && typeof e.value === 'number'
             );
-            const activeMode = viewModes[name] || (isNumeric ? 'bars' : 'cells');
+            const activeMode = viewModes[name] || inferDefaultArrayMode(name, val);
 
             return (
               <Box key={name}>
@@ -204,36 +210,80 @@ export default function VariablesPanel({
                     </Typography>
                   </Stack>
 
-                  <ToggleButtonGroup
-                    size="small"
-                    exclusive
-                    value={activeMode}
-                    onChange={(_, mode) => handleModeChange(name, mode)}
-                    sx={{ '& .MuiToggleButton-root': { py: 0.25, px: 1, fontSize: '0.72rem', textTransform: 'none' } }}
-                  >
-                    {isNumeric && (
-                      <ToggleButton value="bars" aria-label="Xem dạng cột">
-                        <BarChartIcon sx={{ fontSize: 15, mr: 0.4 }} />
-                        Cột
-                      </ToggleButton>
-                    )}
-                    <ToggleButton value="cells" aria-label="Xem dạng ô">
-                      <ViewModuleIcon sx={{ fontSize: 15, mr: 0.4 }} />
-                      Ô
-                    </ToggleButton>
-                  </ToggleButtonGroup>
+                  <Stack direction="row" spacing={0.75} alignItems="center">
+                    <Typography variant="caption" color="text.secondary">
+                      Xem dạng:
+                    </Typography>
+                    <FormControl size="small">
+                      <Select
+                        value={activeMode}
+                        onChange={(e) => handleModeChange(name, e.target.value)}
+                        sx={{ fontSize: '0.75rem', height: 26, '& .MuiSelect-select': { py: 0.25, px: 1 } }}
+                      >
+                        {isNumeric && <MenuItem value="bars">Cột</MenuItem>}
+                        <MenuItem value="cells">Ô</MenuItem>
+                        <MenuItem value="queue">Hàng đợi</MenuItem>
+                        <MenuItem value="stack">Ngăn xếp</MenuItem>
+                      </Select>
+                    </FormControl>
+                  </Stack>
                 </Stack>
 
-                <ArrayView
+                {activeMode === 'queue' || activeMode === 'stack' ? (
+                  <StackQueueView
+                    name={name}
+                    value={val}
+                    prevValue={prevArrVal}
+                    mode={activeMode}
+                    speed={speed}
+                    animationsEnabled={animationsEnabled}
+                  />
+                ) : (
+                  <ArrayView
+                    name={name}
+                    value={val}
+                    prevValue={prevArrVal}
+                    earlierValue={earlierArrVal}
+                    locals={locals}
+                    sourceLine={sourceLine}
+                    stableIds={stableIds}
+                    sortedIndices={sortedIndices}
+                    displayMode={activeMode}
+                    speed={speed}
+                    animationsEnabled={animationsEnabled}
+                    stepKey={stepIndex}
+                  />
+                )}
+              </Box>
+            );
+          })}
+
+          {arrays.length > 0 && arrays2d.length > 0 && <Divider />}
+
+          {arrays2d.map(([name, val]) => {
+            const prev2d = prevStep ? findVarInStep(prevStep, name, 'array2d') : null;
+            const rows = val.elements?.length || 0;
+            const cols = val.elements?.[0]?.elements?.length || 0;
+
+            return (
+              <Box key={name}>
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{ fontFamily: 'monospace', fontWeight: 700, color: 'primary.dark' }}
+                  >
+                    {name}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    (Lưới {rows}×{cols})
+                  </Typography>
+                </Stack>
+                <Array2DView
                   name={name}
                   value={val}
-                  prevValue={prevArrVal}
-                  earlierValue={earlierArrVal}
+                  prevValue={prev2d}
                   locals={locals}
                   sourceLine={sourceLine}
-                  stableIds={stableIds}
-                  sortedIndices={sortedIndices}
-                  displayMode={activeMode}
                   speed={speed}
                   animationsEnabled={animationsEnabled}
                   stepKey={stepIndex}
