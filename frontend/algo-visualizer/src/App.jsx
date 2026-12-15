@@ -79,6 +79,7 @@ export default function App() {
   const [running, setRunning] = useState(false);
   const [trace, setTrace] = useState(null);
   const [requestError, setRequestError] = useState(null);
+  const [animationsEnabled, setAnimationsEnabled] = useState(true);
 
   const steps = trace?.steps || [];
   const playback = usePlayback(steps.length);
@@ -172,6 +173,11 @@ export default function App() {
 
   const activeError = requestError || trace?.error || null;
   const currentStdout = currentStep ? currentStep.stdout || '' : trace?.stdout || '';
+  const codeLines = code.split('\n');
+  const currentSourceLine =
+    currentStep?.line && currentStep.line >= 1 && currentStep.line <= codeLines.length
+      ? codeLines[currentStep.line - 1]
+      : '';
 
   return (
     <Box
@@ -236,7 +242,16 @@ export default function App() {
           )}
 
           {isViewingTrace && (
-            <VariablesPanel currentStep={currentStep} prevStep={prevStep} />
+            <VariablesPanel
+              steps={steps}
+              stepIndex={playback.stepIndex}
+              prevStepIndex={playback.prevStepIndex}
+              currentStep={currentStep}
+              prevStep={prevStep}
+              sourceLine={currentSourceLine}
+              speed={playback.speed}
+              animationsEnabled={animationsEnabled}
+            />
           )}
 
           <OutputPanel stdout={currentStdout} />
@@ -250,6 +265,8 @@ export default function App() {
         isPlaying={playback.isPlaying}
         speed={playback.speed}
         onSpeedChange={playback.setSpeed}
+        animationsEnabled={animationsEnabled}
+        onToggleAnimations={setAnimationsEnabled}
         onFirst={playback.goFirst}
         onPrev={playback.goPrev}
         onTogglePlay={playback.togglePlay}
