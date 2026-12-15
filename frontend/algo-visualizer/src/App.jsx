@@ -6,6 +6,7 @@ import Toolbar from './components/Toolbar.jsx';
 import CodeEditor from './components/CodeEditor.jsx';
 import PlaybackControls from './components/PlaybackControls.jsx';
 import VariablesPanel from './components/VariablesPanel.jsx';
+import LinkedStructureView from './components/LinkedStructureView.jsx';
 import CallStackPanel from './components/CallStackPanel.jsx';
 import RecursionTreeView from './components/RecursionTreeView.jsx';
 import OutputPanel from './components/OutputPanel.jsx';
@@ -252,6 +253,14 @@ export default function App() {
                 currentStep={currentStep}
                 prevStep={prevStep}
                 sourceLine={currentSourceLine}
+                speed={playback.speed}
+                animationsEnabled={animationsEnabled}
+              />
+
+              <LinkedStructureView
+                steps={steps}
+                currentStep={currentStep}
+                prevStep={prevStep}
                 speed={playback.speed}
                 animationsEnabled={animationsEnabled}
               />

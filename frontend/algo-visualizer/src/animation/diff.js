@@ -610,3 +610,74 @@ export function buildRecursionTree(steps, stepIndex) {
   return { roots, nodes, activeCallId, activeStackIds };
 }
 
+/**
+ * Heuristic check for whether a 2D array represents an adjacency matrix of a graph.
+ */
+export function isAdjacencyMatrix(name, val, contextLocals = {}) {
+  if (!val || val.type !== 'array2d' || !Array.isArray(val.elements)) return false;
+  const n = val.elements.length;
+  if (n < 2 || n > 16) return false;
+  if (/^(dp|board|queen|grid|table)$/i.test(name)) return false;
+
+  let isSquare = true;
+  let allBinaryOrWeight = true;
+  let hasEdge = false;
+  let diagZero = true;
+
+  for (let r = 0; r < n; r++) {
+    const row = val.elements[r]?.elements;
+    if (!Array.isArray(row) || row.length !== n) {
+      isSquare = false;
+      break;
+    }
+    for (let c = 0; c < n; c++) {
+      const cell = row[c];
+      if (!cell || (cell.type !== 'int' && cell.type !== 'double')) {
+        allBinaryOrWeight = false;
+        break;
+      }
+      if (cell.value < 0) allBinaryOrWeight = false;
+      if (r === c && cell.value !== 0) diagZero = false;
+      if (r !== c && cell.value > 0) hasEdge = true;
+    }
+    if (!allBinaryOrWeight) break;
+  }
+
+  if (!isSquare || !allBinaryOrWeight) return false;
+
+  const hasGraphName = /^(adj|graph|g|mat|matrix|edges)$/i.test(name);
+  const hasTraversalVars =
+    Boolean(contextLocals.visited) ||
+    Boolean(contextLocals.vis) ||
+    Boolean(contextLocals.parent) ||
+    Boolean(contextLocals.dist);
+
+  return hasGraphName || (diagZero && hasEdge && hasTraversalVars);
+}
+
+/**
+ * Classifies heap objects into linked list vs binary tree structure.
+ */
+export function classifyHeapStructure(heap = {}) {
+  const entries = Object.entries(heap || {});
+  if (entries.length === 0) return null;
+
+  let hasTreeFields = false;
+  let hasListFields = false;
+
+  for (const [, obj] of entries) {
+    const fields = obj?.fields || {};
+    if ('left' in fields || 'right' in fields) {
+      hasTreeFields = true;
+    }
+    if ('next' in fields || 'prev' in fields) {
+      hasListFields = true;
+    }
+  }
+
+  if (hasTreeFields) return 'tree';
+  if (hasListFields) return 'list';
+  return null;
+}
+
+
