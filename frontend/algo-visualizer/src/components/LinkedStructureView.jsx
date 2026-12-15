@@ -169,8 +169,11 @@ function renderLinkedList({
 
           let pathD;
           if (to.idx === from.idx + 1) {
-            // Straight right arrow
-            pathD = `M ${from.x + nodeW} ${from.cy} L ${to.x - 4} ${to.cy}`;
+            // Straight right arrow expressed as quadratic Bezier for smooth morphing
+            const sx = from.x + nodeW;
+            const ex = to.x - 4;
+            const midX = (sx + ex) / 2;
+            pathD = `M ${sx} ${from.cy} Q ${midX} ${from.cy} ${ex} ${to.cy}`;
           } else if (to.idx === from.idx - 1) {
             // Reversed left arrow curving gracefully below
             const midX = (from.cx + to.cx) / 2;
