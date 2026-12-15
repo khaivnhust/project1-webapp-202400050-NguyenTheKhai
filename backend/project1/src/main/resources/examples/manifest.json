@@ -1,1 +1,74 @@
-[]
+[
+  {
+    "id": "java-bubble-sort",
+    "name": "Sắp xếp nổi bọt (Bubble Sort)",
+    "category": "Sắp xếp",
+    "language": "java",
+    "file": "java/bubble_sort.java",
+    "stdin": ""
+  },
+  {
+    "id": "java-selection-sort",
+    "name": "Sắp xếp chọn (Selection Sort)",
+    "category": "Sắp xếp",
+    "language": "java",
+    "file": "java/selection_sort.java",
+    "stdin": ""
+  },
+  {
+    "id": "java-insertion-sort",
+    "name": "Sắp xếp chèn (Insertion Sort)",
+    "category": "Sắp xếp",
+    "language": "java",
+    "file": "java/insertion_sort.java",
+    "stdin": ""
+  },
+  {
+    "id": "java-quick-sort",
+    "name": "Sắp xếp nhanh (Quick Sort)",
+    "category": "Sắp xếp",
+    "language": "java",
+    "file": "java/quick_sort.java",
+    "stdin": ""
+  },
+  {
+    "id": "java-binary-search",
+    "name": "Tìm kiếm nhị phân (Binary Search)",
+    "category": "Tìm kiếm",
+    "language": "java",
+    "file": "java/binary_search.java",
+    "stdin": ""
+  },
+  {
+    "id": "java-factorial",
+    "name": "Giai thừa đệ quy (Factorial)",
+    "category": "Đệ quy",
+    "language": "java",
+    "file": "java/factorial.java",
+    "stdin": ""
+  },
+  {
+    "id": "java-fibonacci-rec",
+    "name": "Fibonacci đệ quy",
+    "category": "Đệ quy",
+    "language": "java",
+    "file": "java/fibonacci_rec.java",
+    "stdin": ""
+  },
+  {
+    "id": "java-lcs-dp",
+    "name": "Dãy con chung dài nhất (LCS - DP)",
+    "category": "Quy hoạch động",
+    "language": "java",
+    "file": "java/lcs_dp.java",
+    "stdin": ""
+  },
+  {
+    "id": "java-n-queens",
+    "name": "Bài toán N quân hậu (N-Queens)",
+    "category": "Quay lui",
+    "language": "java",
+    "file": "java/n_queens.java",
+    "stdin": ""
+  }
+]

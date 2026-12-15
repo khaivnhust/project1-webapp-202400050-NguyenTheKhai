@@ -1,100 +1,262 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Alert,
-  AppBar,
-  Box,
-  Chip,
-  CircularProgress,
-  Container,
-  Paper,
-  Stack,
-  Toolbar,
-  Typography,
-} from '@mui/material';
-import CodeIcon from '@mui/icons-material/Code';
-import { fetchLanguages } from './api/traceApi';
+import { Box, Paper, Stack, Typography } from '@mui/material';
+import { fetchExamples, fetchLanguages, runTrace } from './api/traceApi';
+import { usePlayback } from './hooks/usePlayback';
+import Toolbar from './components/Toolbar.jsx';
+import CodeEditor from './components/CodeEditor.jsx';
+import PlaybackControls from './components/PlaybackControls.jsx';
+import VariablesPanel from './components/VariablesPanel.jsx';
+import OutputPanel from './components/OutputPanel.jsx';
+import ErrorBanner from './components/ErrorBanner.jsx';
 
-const LANGUAGE_LABELS = {
-  java: 'Java',
-  c: 'C',
-  cpp: 'C++',
-  python: 'Python',
+const DEFAULT_SNIPPETS = {
+  java: `public class Main {
+    public static void main(String[] args) {
+        int[] arr = {5, 2, 8, 1, 3};
+        for (int i = 0; i < arr.length - 1; i++) {
+            for (int j = 0; j < arr.length - 1 - i; j++) {
+                if (arr[j] > arr[j + 1]) {
+                    int tmp = arr[j];
+                    arr[j] = arr[j + 1];
+                    arr[j + 1] = tmp;
+                }
+            }
+        }
+        System.out.println("Done");
+    }
+}
+`,
+  python: `arr = [5, 2, 8, 1, 3]
+for i in range(len(arr) - 1):
+    for j in range(len(arr) - 1 - i):
+        if arr[j] > arr[j + 1]:
+            arr[j], arr[j + 1] = arr[j + 1], arr[j]
+print(arr)
+`,
+  c: `#include <stdio.h>
+
+int main() {
+    int arr[] = {5, 2, 8, 1, 3};
+    int n = 5;
+    for (int i = 0; i < n - 1; i++) {
+        for (int j = 0; j < n - 1 - i; j++) {
+            if (arr[j] > arr[j + 1]) {
+                int tmp = arr[j];
+                arr[j] = arr[j + 1];
+                arr[j + 1] = tmp;
+            }
+        }
+    }
+    return 0;
+}
+`,
+  cpp: `#include <iostream>
+#include <vector>
+using namespace std;
+
+int main() {
+    vector<int> arr = {5, 2, 8, 1, 3};
+    int n = arr.size();
+    for (int i = 0; i < n - 1; i++) {
+        for (int j = 0; j < n - 1 - i; j++) {
+            if (arr[j] > arr[j + 1]) {
+                swap(arr[j], arr[j + 1]);
+            }
+        }
+    }
+    return 0;
+}
+`,
 };
 
 export default function App() {
-  const [languages, setLanguages] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [languages, setLanguages] = useState(['java', 'c', 'cpp', 'python']);
+  const [language, setLanguage] = useState('java');
+  const [examples, setExamples] = useState([]);
+  const [selectedExampleId, setSelectedExampleId] = useState('');
+  const [code, setCode] = useState(DEFAULT_SNIPPETS.java);
+  const [stdin, setStdin] = useState('');
+  const [running, setRunning] = useState(false);
+  const [trace, setTrace] = useState(null);
+  const [requestError, setRequestError] = useState(null);
+
+  const steps = trace?.steps || [];
+  const playback = usePlayback(steps.length);
+
+  useEffect(() => {
+    fetchLanguages()
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) {
+          setLanguages(list);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let active = true;
-    fetchLanguages()
-      .then((data) => {
-        if (active) {
-          setLanguages(Array.isArray(data) ? data : []);
-          setLoading(false);
+    fetchExamples(language)
+      .then((list) => {
+        if (!active) return;
+        const safeList = Array.isArray(list) ? list : [];
+        setExamples(safeList);
+        if (safeList.length > 0) {
+          setSelectedExampleId(safeList[0].id);
+          setCode(safeList[0].code);
+          setStdin(safeList[0].stdin || '');
+        } else {
+          setSelectedExampleId('');
+          setCode(DEFAULT_SNIPPETS[language] || '');
+          setStdin('');
         }
+        setTrace(null);
+        setRequestError(null);
       })
-      .catch((err) => {
-        if (active) {
-          setError(err.message || 'Không thể kết nối tới máy chủ backend');
-          setLoading(false);
-        }
+      .catch(() => {
+        if (!active) return;
+        setExamples([]);
+        setSelectedExampleId('');
+        setCode(DEFAULT_SNIPPETS[language] || '');
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [language]);
+
+  const handleExampleChange = (exampleId) => {
+    setSelectedExampleId(exampleId);
+    const found = examples.find((e) => e.id === exampleId);
+    if (found) {
+      setCode(found.code);
+      setStdin(found.stdin || '');
+      setTrace(null);
+      setRequestError(null);
+    }
+  };
+
+  const handleRun = async () => {
+    setRunning(true);
+    setRequestError(null);
+    playback.setIsPlaying(false);
+    try {
+      const result = await runTrace({ language, code, stdin });
+      setTrace(result);
+    } catch (err) {
+      setTrace(null);
+      setRequestError(
+        err.payload?.error || {
+          type: 'runtime',
+          message: err.message || 'Không thể chạy chương trình',
+          line: null,
+        }
+      );
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleEditCode = () => {
+    playback.setIsPlaying(false);
+    setTrace(null);
+    setRequestError(null);
+  };
+
+  const isViewingTrace = steps.length > 0;
+  const currentStep = isViewingTrace ? steps[playback.stepIndex] : null;
+  const prevStep =
+    isViewingTrace && playback.prevStepIndex >= 0 && playback.prevStepIndex < steps.length
+      ? steps[playback.prevStepIndex]
+      : isViewingTrace && playback.stepIndex > 0
+        ? steps[playback.stepIndex - 1]
+        : null;
+
+  const activeError = requestError || trace?.error || null;
+  const currentStdout = currentStep ? currentStep.stdout || '' : trace?.stdout || '';
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-      <AppBar position="static" elevation={1}>
-        <Toolbar>
-          <CodeIcon sx={{ mr: 1.5 }} />
-          <Typography variant="h6" component="div" sx={{ fontWeight: 600 }}>
-            Trực quan hóa thuật toán
-          </Typography>
-        </Toolbar>
-      </AppBar>
+    <Box
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100vh',
+        overflow: 'hidden',
+      }}
+    >
+      <Toolbar
+        languages={languages}
+        language={language}
+        onLanguageChange={setLanguage}
+        examples={examples}
+        selectedExampleId={selectedExampleId}
+        onExampleChange={handleExampleChange}
+        stdin={stdin}
+        onStdinChange={setStdin}
+        onRun={handleRun}
+        running={running}
+        isViewingTrace={isViewingTrace}
+        onEditCode={handleEditCode}
+      />
 
-      <Container maxWidth="md" sx={{ py: 4 }}>
-        <Paper sx={{ p: 3 }}>
-          <Typography variant="h6" gutterBottom>
-            Trạng thái kết nối máy chủ
-          </Typography>
-          {loading && (
-            <Stack direction="row" spacing={1.5} alignItems="center">
-              <CircularProgress size={20} />
-              <Typography color="text.secondary">
-                Đang tải danh sách ngôn ngữ hỗ trợ...
+      <Box
+        sx={{
+          flexGrow: 1,
+          overflow: 'auto',
+          p: 1.5,
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: 'minmax(360px, 44%) 1fr' },
+          gap: 1.5,
+          minHeight: 0,
+        }}
+      >
+        <Box sx={{ minHeight: { xs: 360, md: 0 }, height: '100%' }}>
+          <CodeEditor
+            language={language}
+            code={code}
+            onChange={setCode}
+            currentLine={currentStep?.line || null}
+            errorLine={activeError?.line || null}
+            locked={isViewingTrace}
+            onUnlock={handleEditCode}
+          />
+        </Box>
+
+        <Stack spacing={1.5} sx={{ minWidth: 0, overflowY: 'auto', pr: { md: 0.5 } }}>
+          <ErrorBanner error={activeError} truncated={Boolean(trace?.truncated)} />
+
+          {!isViewingTrace && !activeError && (
+            <Paper variant="outlined" sx={{ p: 3, textAlign: 'center', bgcolor: '#ffffff' }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 600 }} gutterBottom>
+                Sẵn sàng trực quan hóa thuật toán
               </Typography>
-            </Stack>
+              <Typography variant="body2" color="text.secondary">
+                Chọn một ví dụ mẫu hoặc dán mã nguồn của bạn vào trình soạn thảo bên trái, sau đó nhấn{' '}
+                <strong>Chạy</strong> để quan sát từng bước thực thi.
+              </Typography>
+            </Paper>
           )}
-          {!loading && error && <Alert severity="error">{error}</Alert>}
-          {!loading && !error && (
-            <Stack spacing={2}>
-              <Alert severity="success">
-                Đã kết nối thành công tới API backend qua Vite proxy.
-              </Alert>
-              <Box>
-                <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-                  Ngôn ngữ hỗ trợ:
-                </Typography>
-                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                  {languages.map((lang) => (
-                    <Chip
-                      key={lang}
-                      label={LANGUAGE_LABELS[lang] || lang}
-                      color="primary"
-                      variant="outlined"
-                    />
-                  ))}
-                </Stack>
-              </Box>
-            </Stack>
+
+          {isViewingTrace && (
+            <VariablesPanel currentStep={currentStep} prevStep={prevStep} />
           )}
-        </Paper>
-      </Container>
+
+          <OutputPanel stdout={currentStdout} />
+        </Stack>
+      </Box>
+
+      <PlaybackControls
+        stepIndex={playback.stepIndex}
+        totalSteps={steps.length}
+        currentEvent={currentStep?.event}
+        isPlaying={playback.isPlaying}
+        speed={playback.speed}
+        onSpeedChange={playback.setSpeed}
+        onFirst={playback.goFirst}
+        onPrev={playback.goPrev}
+        onTogglePlay={playback.togglePlay}
+        onNext={playback.goNext}
+        onLast={playback.goLast}
+        onSeek={playback.goTo}
+      />
     </Box>
   );
 }

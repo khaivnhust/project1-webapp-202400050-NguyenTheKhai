@@ -9,4 +9,31 @@ body,
   padding: 0;
   height: 100%;
   width: 100%;
+  background-color: #f5f7fb;
+}
+
+.editor-active-line {
+  background-color: rgba(59, 130, 246, 0.18) !important;
+  border-left: 3px solid #2563eb;
+}
+
+.editor-active-glyph::before {
+  content: '▶';
+  color: #2563eb;
+  font-size: 11px;
+  display: inline-block;
+  margin-left: 3px;
+}
+
+.editor-error-line {
+  background-color: rgba(239, 68, 68, 0.18) !important;
+  border-left: 3px solid #dc2626;
+}
+
+.editor-error-glyph::before {
+  content: '✖';
+  color: #dc2626;
+  font-size: 11px;
+  display: inline-block;
+  margin-left: 3px;
 }
