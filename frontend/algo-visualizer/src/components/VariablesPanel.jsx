@@ -12,8 +12,9 @@ import {
 } from '@mui/material';
 import ArrayView from './ArrayView.jsx';
 import Array2DView from './Array2DView.jsx';
+import GraphView from './GraphView.jsx';
 import StackQueueView from './StackQueueView.jsx';
-import { buildArrayTimeline } from '../animation/diff';
+import { buildArrayTimeline, isAdjacencyMatrix } from '../animation/diff';
 
 function formatScalar(val) {
   if (!val || val.type === 'null') return 'null';
@@ -48,6 +49,31 @@ function findVarInStep(step, name, expectedType) {
   return null;
 }
 
+function mergeStackStructures(stack = []) {
+  // Merge shared arrays/matrices from outer frames (e.g., main's adj/visited/parent during recursive DFS)
+  const merged = {};
+  for (let i = 0; i < stack.length; i++) {
+    const frameLocals = stack[i]?.locals || {};
+    for (const [k, v] of Object.entries(frameLocals)) {
+      if (!v) continue;
+      if (i === stack.length - 1) {
+        // Don't overwrite outer array/array2d with decayed C pointer string of same name
+        if (
+          v.type === 'string' &&
+          merged[k] &&
+          (merged[k].type === 'array' || merged[k].type === 'array2d')
+        ) {
+          continue;
+        }
+        merged[k] = v;
+      } else if (v.type === 'array' || v.type === 'array2d') {
+        merged[k] = v;
+      }
+    }
+  }
+  return merged;
+}
+
 function inferDefaultArrayMode(name, val) {
   if (val.kind === 'queue' || /^(q|queue|que|deque)$/i.test(name)) return 'queue';
   if (val.kind === 'stack' || /^(st|stk|stack)$/i.test(name)) return 'stack';
@@ -73,7 +99,8 @@ export default function VariablesPanel({
 
   const stack = currentStep?.stack || [];
   const topFrame = stack.length > 0 ? stack[stack.length - 1] : null;
-  const locals = topFrame?.locals || {};
+  const topLocals = topFrame?.locals || {};
+  const contextLocals = useMemo(() => mergeStackStructures(stack), [stack]);
 
   const prevStack = prevStep?.stack || [];
   const prevTopFrame =
@@ -82,10 +109,13 @@ export default function VariablesPanel({
       : null;
   const prevLocals = prevTopFrame?.locals || {};
 
-  const entries = Object.entries(locals);
-  const scalars = entries.filter(([, v]) => v?.type !== 'array' && v?.type !== 'array2d');
-  const arrays = entries.filter(([, v]) => v?.type === 'array');
-  const arrays2d = entries.filter(([, v]) => v?.type === 'array2d');
+  const topEntries = Object.entries(topLocals);
+  const scalars = topEntries.filter(([, v]) => v?.type !== 'array' && v?.type !== 'array2d');
+
+  // Show arrays & 2D arrays from contextLocals so shared structures stay visible during recursion
+  const contextEntries = Object.entries(contextLocals);
+  const arrays = contextEntries.filter(([, v]) => v?.type === 'array');
+  const arrays2d = contextEntries.filter(([, v]) => v?.type === 'array2d');
 
   const arrayNamesKey = arrays.map(([n]) => n).join(',');
   const timelines = useMemo(() => {
@@ -116,7 +146,7 @@ export default function VariablesPanel({
         )}
       </Stack>
 
-      {entries.length === 0 ? (
+      {scalars.length === 0 && arrays.length === 0 && arrays2d.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
           Chưa có biến nào trong khung hàm hiện tại.
         </Typography>
@@ -168,7 +198,81 @@ export default function VariablesPanel({
             </Stack>
           )}
 
-          {scalars.length > 0 && (arrays.length > 0 || arrays2d.length > 0) && <Divider />}
+          {scalars.length > 0 && (arrays2d.length > 0 || arrays.length > 0) && <Divider />}
+
+          {arrays2d.map(([name, val]) => {
+            const prev2d = prevStep ? findVarInStep(prevStep, name, 'array2d') : null;
+            const rows = val.elements?.length || 0;
+            const cols = val.elements?.[0]?.elements?.length || 0;
+            const canBeGraph = rows >= 2 && rows === cols && rows <= 16;
+            const defaultMode = isAdjacencyMatrix(name, val, contextLocals) ? 'graph' : 'grid';
+            const activeMode = viewModes[name] || defaultMode;
+
+            return (
+              <Box key={name}>
+                <Stack
+                  direction="row"
+                  justifyContent="space-between"
+                  alignItems="center"
+                  sx={{ mb: 0.5 }}
+                >
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <Typography
+                      variant="body2"
+                      sx={{ fontFamily: 'monospace', fontWeight: 700, color: 'primary.dark' }}
+                    >
+                      {name}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      ({activeMode === 'graph' ? 'Đồ thị' : `Lưới ${rows}×${cols}`})
+                    </Typography>
+                  </Stack>
+
+                  {canBeGraph && (
+                    <Stack direction="row" spacing={0.75} alignItems="center">
+                      <Typography variant="caption" color="text.secondary">
+                        Xem dạng:
+                      </Typography>
+                      <FormControl size="small">
+                        <Select
+                          value={activeMode}
+                          onChange={(e) => handleModeChange(name, e.target.value)}
+                          sx={{ fontSize: '0.75rem', height: 26, '& .MuiSelect-select': { py: 0.25, px: 1 } }}
+                        >
+                          <MenuItem value="graph">Đồ thị</MenuItem>
+                          <MenuItem value="grid">Lưới</MenuItem>
+                        </Select>
+                      </FormControl>
+                    </Stack>
+                  )}
+                </Stack>
+
+                {activeMode === 'graph' && canBeGraph ? (
+                  <GraphView
+                    name={name}
+                    value={val}
+                    contextLocals={contextLocals}
+                    topLocals={topLocals}
+                    speed={speed}
+                    animationsEnabled={animationsEnabled}
+                  />
+                ) : (
+                  <Array2DView
+                    name={name}
+                    value={val}
+                    prevValue={prev2d}
+                    locals={topLocals}
+                    sourceLine={sourceLine}
+                    speed={speed}
+                    animationsEnabled={animationsEnabled}
+                    stepKey={stepIndex}
+                  />
+                )}
+              </Box>
+            );
+          })}
+
+          {arrays2d.length > 0 && arrays.length > 0 && <Divider />}
 
           {arrays.map(([name, val]) => {
             const timeline = timelines[name];
@@ -244,7 +348,7 @@ export default function VariablesPanel({
                     value={val}
                     prevValue={prevArrVal}
                     earlierValue={earlierArrVal}
-                    locals={locals}
+                    locals={topLocals}
                     sourceLine={sourceLine}
                     stableIds={stableIds}
                     sortedIndices={sortedIndices}
@@ -254,40 +358,6 @@ export default function VariablesPanel({
                     stepKey={stepIndex}
                   />
                 )}
-              </Box>
-            );
-          })}
-
-          {arrays.length > 0 && arrays2d.length > 0 && <Divider />}
-
-          {arrays2d.map(([name, val]) => {
-            const prev2d = prevStep ? findVarInStep(prevStep, name, 'array2d') : null;
-            const rows = val.elements?.length || 0;
-            const cols = val.elements?.[0]?.elements?.length || 0;
-
-            return (
-              <Box key={name}>
-                <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
-                  <Typography
-                    variant="body2"
-                    sx={{ fontFamily: 'monospace', fontWeight: 700, color: 'primary.dark' }}
-                  >
-                    {name}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    (Lưới {rows}×{cols})
-                  </Typography>
-                </Stack>
-                <Array2DView
-                  name={name}
-                  value={val}
-                  prevValue={prev2d}
-                  locals={locals}
-                  sourceLine={sourceLine}
-                  speed={speed}
-                  animationsEnabled={animationsEnabled}
-                  stepKey={stepIndex}
-                />
               </Box>
             );
           })}

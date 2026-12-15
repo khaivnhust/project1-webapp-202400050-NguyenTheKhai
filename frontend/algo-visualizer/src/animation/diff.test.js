@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   buildArrayTimeline,
   buildRecursionTree,
+  classifyHeapStructure,
   detectSourceReadsAndComparisons,
   diffArray,
   diffArray2D,
   evaluateIndexExpr,
   extractPointersAndRange,
+  isAdjacencyMatrix,
 } from './diff';
 
 const intArr = (nums) => nums.map((v) => ({ type: 'int', value: v }));
@@ -202,5 +204,32 @@ describe('diffArray', () => {
     expect(tree.nodes.get(2).children).toHaveLength(1);
     expect(tree.nodes.get(3).returned).toBe(true);
     expect(tree.nodes.get(3).returnValue).toBe('1');
+  });
+
+  it('detects adjacency matrix graphs vs DP tables', () => {
+    const make2D = (grid) => ({
+      type: 'array2d',
+      elements: grid.map((row) => ({ type: 'array', elements: intArr(row) })),
+    });
+    const adj = make2D([
+      [0, 1, 0],
+      [1, 0, 1],
+      [0, 1, 0],
+    ]);
+    expect(isAdjacencyMatrix('adj', adj, {})).toBe(true);
+    expect(isAdjacencyMatrix('dp', adj, {})).toBe(false);
+    expect(isAdjacencyMatrix('board', adj, {})).toBe(false);
+  });
+
+  it('classifies heap linked list vs binary tree structures', () => {
+    const listHeap = {
+      '1': { type: 'object', class: 'Node', fields: { val: { type: 'int', value: 10 }, next: { type: 'ref', id: '2' } } },
+    };
+    const treeHeap = {
+      '1': { type: 'object', class: 'TreeNode', fields: { val: { type: 'int', value: 4 }, left: { type: 'ref', id: '2' }, right: { type: 'null' } } },
+    };
+    expect(classifyHeapStructure(listHeap)).toBe('list');
+    expect(classifyHeapStructure(treeHeap)).toBe('tree');
+    expect(classifyHeapStructure({})).toBeNull();
   });
 });
