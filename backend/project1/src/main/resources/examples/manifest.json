@@ -70,5 +70,77 @@
     "language": "java",
     "file": "java/n_queens.java",
     "stdin": ""
+  },
+  {
+    "id": "py-bubble-sort",
+    "name": "Sắp xếp nổi bọt (Bubble Sort)",
+    "category": "Sắp xếp",
+    "language": "python",
+    "file": "python/bubble_sort.py",
+    "stdin": ""
+  },
+  {
+    "id": "py-selection-sort",
+    "name": "Sắp xếp chọn (Selection Sort)",
+    "category": "Sắp xếp",
+    "language": "python",
+    "file": "python/selection_sort.py",
+    "stdin": ""
+  },
+  {
+    "id": "py-insertion-sort",
+    "name": "Sắp xếp chèn (Insertion Sort)",
+    "category": "Sắp xếp",
+    "language": "python",
+    "file": "python/insertion_sort.py",
+    "stdin": ""
+  },
+  {
+    "id": "py-quick-sort",
+    "name": "Sắp xếp nhanh (Quick Sort)",
+    "category": "Sắp xếp",
+    "language": "python",
+    "file": "python/quick_sort.py",
+    "stdin": ""
+  },
+  {
+    "id": "py-binary-search",
+    "name": "Tìm kiếm nhị phân (Binary Search)",
+    "category": "Tìm kiếm",
+    "language": "python",
+    "file": "python/binary_search.py",
+    "stdin": ""
+  },
+  {
+    "id": "py-factorial",
+    "name": "Giai thừa đệ quy (Factorial)",
+    "category": "Đệ quy",
+    "language": "python",
+    "file": "python/factorial.py",
+    "stdin": ""
+  },
+  {
+    "id": "py-fibonacci-rec",
+    "name": "Fibonacci đệ quy",
+    "category": "Đệ quy",
+    "language": "python",
+    "file": "python/fibonacci_rec.py",
+    "stdin": ""
+  },
+  {
+    "id": "py-lcs-dp",
+    "name": "Dãy con chung dài nhất (LCS - DP)",
+    "category": "Quy hoạch động",
+    "language": "python",
+    "file": "python/lcs_dp.py",
+    "stdin": ""
+  },
+  {
+    "id": "py-n-queens",
+    "name": "Bài toán N quân hậu (N-Queens)",
+    "category": "Quay lui",
+    "language": "python",
+    "file": "python/n_queens.py",
+    "stdin": ""
   }
 ]
