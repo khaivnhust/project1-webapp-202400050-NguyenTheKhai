@@ -1,3 +1,8 @@
+:root {
+  --font-sans: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -9,25 +14,68 @@ body,
   padding: 0;
   height: 100%;
   width: 100%;
-  background-color: #f5f7fb;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
+code,
+pre,
+.mono {
+  font-family: var(--font-mono) !important;
+}
+
+/* Refined scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.32);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.52);
+}
+
+/* Monaco active & error line highlights */
 .editor-active-line {
-  background-color: rgba(59, 130, 246, 0.18) !important;
-  border-left: 3px solid #2563eb;
+  background: linear-gradient(90deg, rgba(79, 70, 229, 0.22) 0%, rgba(59, 130, 246, 0.12) 100%) !important;
+  border-left: 3px solid #4f46e5;
+}
+
+.dark-mode .editor-active-line {
+  background: linear-gradient(90deg, rgba(99, 102, 241, 0.34) 0%, rgba(56, 189, 248, 0.14) 100%) !important;
+  border-left: 3px solid #818cf8;
 }
 
 .editor-active-glyph::before {
   content: '▶';
-  color: #2563eb;
+  color: #4f46e5;
   font-size: 11px;
   display: inline-block;
-  margin-left: 3px;
+  margin-left: 4px;
+}
+
+.dark-mode .editor-active-glyph::before {
+  color: #818cf8;
 }
 
 .editor-error-line {
-  background-color: rgba(239, 68, 68, 0.18) !important;
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0.22) 0%, rgba(239, 68, 68, 0.1) 100%) !important;
   border-left: 3px solid #dc2626;
+}
+
+.dark-mode .editor-error-line {
+  background: linear-gradient(90deg, rgba(248, 113, 113, 0.28) 0%, rgba(239, 68, 68, 0.12) 100%) !important;
+  border-left: 3px solid #f87171;
 }
 
 .editor-error-glyph::before {
@@ -35,5 +83,37 @@ body,
   color: #dc2626;
   font-size: 11px;
   display: inline-block;
-  margin-left: 3px;
+  margin-left: 4px;
+}
+
+.dark-mode .editor-error-glyph::before {
+  color: #f87171;
+}
+
+/* Split pane drag handle */
+.split-handle {
+  width: 10px;
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  user-select: none;
+  transition: background-color 0.15s ease;
+  border-radius: 6px;
+}
+
+.split-handle::after {
+  content: '';
+  width: 3px;
+  height: 36px;
+  border-radius: 999px;
+  background-color: rgba(100, 116, 139, 0.28);
+  transition: background-color 0.15s ease, height 0.15s ease;
+}
+
+.split-handle:hover::after,
+.split-handle.dragging::after {
+  background-color: #6366f1;
+  height: 54px;
 }

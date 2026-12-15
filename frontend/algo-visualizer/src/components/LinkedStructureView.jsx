@@ -1,9 +1,12 @@
 import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Box, Chip, Paper, Stack, Typography } from '@mui/material';
+import { Box, Chip, Paper, Stack, Typography, useTheme } from '@mui/material';
+import AccountTreeIcon from '@mui/icons-material/AccountTree';
+import LinearScaleIcon from '@mui/icons-material/LinearScale';
 import { classifyHeapStructure } from '../animation/diff';
+import { MONO_FONT } from '../theme';
 
-const PTR_COLORS = ['#2563eb', '#dc2626', '#7c3aed', '#0d9488', '#d97706', '#db2777'];
+const PTR_COLORS = ['#6366f1', '#f43f5e', '#a855f7', '#14b8a6', '#f59e0b', '#ec4899'];
 
 function extractNodeLabel(obj) {
   const fields = obj?.fields || {};
@@ -21,7 +24,6 @@ function extractNodeLabel(obj) {
 }
 
 function collectRefPointers(stack = []) {
-  // Collect pointer names pointing to heap IDs, preferring top frame then outer frames
   const byName = new Map();
   for (let i = 0; i < stack.length; i++) {
     const locals = stack[i]?.locals || {};
@@ -29,7 +31,6 @@ function collectRefPointers(stack = []) {
       if (val?.type === 'ref' && val.id) {
         byName.set(name, { name, id: String(val.id), isTop: i === stack.length - 1 });
       } else if (val?.type === 'null' && byName.has(name)) {
-        // Variable in top frame is null; override outer frame only if same name
         if (i === stack.length - 1) {
           byName.delete(name);
         }
@@ -39,15 +40,10 @@ function collectRefPointers(stack = []) {
   return Array.from(byName.values());
 }
 
-/**
- * Computes a stable node ordering for linked lists across the trace so nodes
- * remain in place while `next` arrows smoothly flip during list reversal.
- */
 function buildStableListOrder(steps, currentHeap) {
   const orderedIds = [];
   const seen = new Set();
 
-  // First scan earliest steps to capture initial chain order (head -> next -> ...)
   for (const step of steps) {
     const heap = step?.heap;
     if (!heap) continue;
@@ -86,13 +82,14 @@ function renderLinkedList({
   prevHeap,
   speed,
   animationsEnabled,
+  isDark,
 }) {
   const duration = animationsEnabled ? Math.min(0.4, Math.max(0.08, 0.3 / speed)) : 0;
-  const nodeW = 68;
-  const nodeH = 42;
-  const gap = 58;
+  const nodeW = 72;
+  const nodeH = 44;
+  const gap = 60;
   const padX = 36;
-  const topY = 74;
+  const topY = 78;
 
   const posById = new Map();
   orderedIds.forEach((id, idx) => {
@@ -113,21 +110,30 @@ function renderLinkedList({
   });
 
   const svgWidth = Math.max(320, padX * 2 + orderedIds.length * (nodeW + gap));
-  const svgHeight = topY + nodeH + 62;
+  const svgHeight = topY + nodeH + 64;
+  const baseArrowColor = isDark ? '#94a3b8' : '#475569';
 
   return (
-    <Box sx={{ overflowX: 'auto', bgcolor: '#f8fafc', borderRadius: 1.5, border: '1px solid #e2e8f0', p: 0.75 }}>
+    <Box
+      sx={{
+        overflowX: 'auto',
+        bgcolor: isDark ? 'rgba(15, 23, 42, 0.55)' : '#f8fafc',
+        borderRadius: 2,
+        border: '1px solid',
+        borderColor: 'divider',
+        p: 0.75,
+      }}
+    >
       <svg width={svgWidth} height={svgHeight} style={{ display: 'block' }}>
         <defs>
           <marker id="ll-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-            <polygon points="0 0, 8 4, 0 8" fill="#475569" />
+            <polygon points="0 0, 8 4, 0 8" fill={baseArrowColor} />
           </marker>
           <marker id="ll-arrow-changed" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-            <polygon points="0 0, 8 4, 0 8" fill="#ea580c" />
+            <polygon points="0 0, 8 4, 0 8" fill="#f97316" />
           </marker>
         </defs>
 
-        {/* Next pointer edges */}
         {orderedIds.map((id) => {
           const obj = heap[id];
           const from = posById.get(id);
@@ -138,7 +144,6 @@ function renderLinkedList({
           const edgeChanged = prevHeap && prevTargetId !== targetId;
 
           if (!targetId || !posById.has(targetId)) {
-            // Draw small null terminator stub
             return (
               <g key={`null-${id}`}>
                 <line
@@ -146,16 +151,16 @@ function renderLinkedList({
                   y1={from.cy}
                   x2={from.x + nodeW + 16}
                   y2={from.cy}
-                  stroke={edgeChanged ? '#ea580c' : '#94a3b8'}
+                  stroke={edgeChanged ? '#f97316' : isDark ? '#64748b' : '#94a3b8'}
                   strokeWidth={edgeChanged ? 2.4 : 1.6}
                 />
                 <text
                   x={from.x + nodeW + 20}
                   y={from.cy + 4}
                   fontSize={10.5}
-                  fontFamily="monospace"
+                  fontFamily={MONO_FONT}
                   fontWeight={700}
-                  fill={edgeChanged ? '#ea580c' : '#94a3b8'}
+                  fill={edgeChanged ? '#f97316' : '#94a3b8'}
                 >
                   null
                 </text>
@@ -164,24 +169,21 @@ function renderLinkedList({
           }
 
           const to = posById.get(targetId);
-          const stroke = edgeChanged ? '#ea580c' : '#475569';
+          const stroke = edgeChanged ? '#f97316' : baseArrowColor;
           const marker = edgeChanged ? 'url(#ll-arrow-changed)' : 'url(#ll-arrow)';
 
           let pathD;
           if (to.idx === from.idx + 1) {
-            // Straight right arrow expressed as quadratic Bezier for smooth morphing
             const sx = from.x + nodeW;
             const ex = to.x - 4;
             const midX = (sx + ex) / 2;
             pathD = `M ${sx} ${from.cy} Q ${midX} ${from.cy} ${ex} ${to.cy}`;
           } else if (to.idx === from.idx - 1) {
-            // Reversed left arrow curving gracefully below
             const midX = (from.cx + to.cx) / 2;
-            pathD = `M ${from.x} ${from.cy + 6} Q ${midX} ${from.y + nodeH + 26} ${to.x + nodeW + 4} ${to.cy + 6}`;
+            pathD = `M ${from.x} ${from.cy + 6} Q ${midX} ${from.y + nodeH + 28} ${to.x + nodeW + 4} ${to.cy + 6}`;
           } else {
-            // Long jump / cycle arc below
             const midX = (from.cx + to.cx) / 2;
-            const arcY = from.y + nodeH + 34 + Math.abs(to.idx - from.idx) * 8;
+            const arcY = from.y + nodeH + 36 + Math.abs(to.idx - from.idx) * 8;
             pathD = `M ${from.cx} ${from.y + nodeH} Q ${midX} ${arcY} ${to.cx} ${to.y + nodeH + 4}`;
           }
 
@@ -192,13 +194,12 @@ function renderLinkedList({
               animate={{ d: pathD, stroke }}
               transition={{ duration }}
               fill="none"
-              strokeWidth={edgeChanged ? 2.6 : 1.9}
+              strokeWidth={edgeChanged ? 2.8 : 2}
               markerEnd={marker}
             />
           );
         })}
 
-        {/* Nodes */}
         {orderedIds.map((id) => {
           const obj = heap[id];
           const pos = posById.get(id);
@@ -214,9 +215,9 @@ function renderLinkedList({
               transition={{ duration }}
               style={{ originX: `${pos.cx}px`, originY: `${pos.cy}px` }}
             >
-              {/* Variable pointer labels above node */}
               {nodePtrs.map((ptr, pIdx) => {
-                const labelY = pos.y - 16 - pIdx * 16;
+                const labelY = pos.y - 19 - pIdx * 19;
+                const pillW = Math.max(36, ptr.name.length * 7.5 + 12);
                 return (
                   <g key={`ptr-${ptr.name}-${id}`}>
                     {pIdx === 0 && (
@@ -225,14 +226,22 @@ function renderLinkedList({
                         fill={ptr.color}
                       />
                     )}
+                    <rect
+                      x={pos.cx - pillW / 2}
+                      y={labelY - 12}
+                      width={pillW}
+                      height={16}
+                      rx={8}
+                      fill={ptr.color}
+                    />
                     <text
                       x={pos.cx}
-                      y={labelY}
+                      y={labelY - 0.5}
                       textAnchor="middle"
-                      fontSize={11}
+                      fontSize={10.5}
                       fontWeight={700}
-                      fontFamily="monospace"
-                      fill={ptr.color}
+                      fontFamily={MONO_FONT}
+                      fill="#ffffff"
                     >
                       {ptr.name}
                     </text>
@@ -245,34 +254,36 @@ function renderLinkedList({
                 y={pos.y}
                 width={nodeW}
                 height={nodeH}
-                rx={8}
-                fill={isHighlighted ? '#eff6ff' : '#ffffff'}
-                stroke={isHighlighted ? '#2563eb' : '#64748b'}
+                rx={10}
+                fill={
+                  isHighlighted
+                    ? isDark
+                      ? 'rgba(99, 102, 241, 0.25)'
+                      : '#eef2ff'
+                    : isDark
+                      ? '#1e293b'
+                      : '#ffffff'
+                }
+                stroke={isHighlighted ? '#6366f1' : isDark ? '#475569' : '#64748b'}
                 strokeWidth={isHighlighted ? 2.4 : 1.6}
               />
-              {/* Divider separating value and next pointer cell */}
               <line
-                x1={pos.x + nodeW - 18}
+                x1={pos.x + nodeW - 20}
                 y1={pos.y}
-                x2={pos.x + nodeW - 18}
+                x2={pos.x + nodeW - 20}
                 y2={pos.y + nodeH}
-                stroke="#cbd5e1"
+                stroke={isDark ? '#334155' : '#cbd5e1'}
                 strokeWidth={1.2}
               />
-              <circle
-                cx={pos.x + nodeW - 9}
-                cy={pos.cy}
-                r={3.2}
-                fill="#475569"
-              />
+              <circle cx={pos.x + nodeW - 10} cy={pos.cy} r={3.4} fill={baseArrowColor} />
               <text
-                x={pos.x + (nodeW - 18) / 2}
+                x={pos.x + (nodeW - 20) / 2}
                 y={pos.cy + 5}
                 textAnchor="middle"
                 fontSize={13.5}
                 fontWeight={700}
-                fontFamily="monospace"
-                fill="#0f172a"
+                fontFamily={MONO_FONT}
+                fill={isDark ? '#f1f5f9' : '#0f172a'}
               >
                 {label}
               </text>
@@ -284,10 +295,9 @@ function renderLinkedList({
   );
 }
 
-function renderBinaryTree({ heap, pointers, speed, animationsEnabled }) {
+function renderBinaryTree({ heap, pointers, speed, animationsEnabled, isDark }) {
   const duration = animationsEnabled ? Math.min(0.4, Math.max(0.08, 0.3 / speed)) : 0;
 
-  // Find root node: prefer variable named `root`/`tree`, otherwise any node with in-degree 0
   const childIds = new Set();
   for (const [, obj] of Object.entries(heap)) {
     const f = obj?.fields || {};
@@ -303,7 +313,6 @@ function renderBinaryTree({ heap, pointers, speed, animationsEnabled }) {
     rootId = Object.keys(heap).find((id) => !childIds.has(id)) || Object.keys(heap)[0];
   }
 
-  // Assign in-order x slot and depth y for clean binary tree geometry
   const nodeLayout = new Map();
   const edges = [];
   const visited = new Set();
@@ -329,18 +338,17 @@ function renderBinaryTree({ heap, pointers, speed, animationsEnabled }) {
 
   traverse(rootId, 0);
 
-  // Place any disconnected nodes
   for (const id of Object.keys(heap)) {
     if (!visited.has(id)) {
       traverse(id, 0);
     }
   }
 
-  const nodeR = 20;
-  const colW = 54;
-  const rowH = 64;
+  const nodeR = 21;
+  const colW = 56;
+  const rowH = 66;
   const padX = 36;
-  const padY = 44;
+  const padY = 48;
 
   const coord = (info) => ({
     x: padX + info.slot * colW + nodeR,
@@ -355,10 +363,19 @@ function renderBinaryTree({ heap, pointers, speed, animationsEnabled }) {
   });
 
   const svgWidth = Math.max(300, padX * 2 + Math.max(1, xSlot) * colW);
-  const svgHeight = Math.max(150, padY + (maxDepth + 1) * rowH + 24);
+  const svgHeight = Math.max(155, padY + (maxDepth + 1) * rowH + 24);
 
   return (
-    <Box sx={{ overflowX: 'auto', bgcolor: '#f8fafc', borderRadius: 1.5, border: '1px solid #e2e8f0', p: 0.75 }}>
+    <Box
+      sx={{
+        overflowX: 'auto',
+        bgcolor: isDark ? 'rgba(15, 23, 42, 0.55)' : '#f8fafc',
+        borderRadius: 2,
+        border: '1px solid',
+        borderColor: 'divider',
+        p: 0.75,
+      }}
+    >
       <svg width={svgWidth} height={svgHeight} style={{ display: 'block', margin: '0 auto' }}>
         {edges.map((e) => {
           const p1 = coord(nodeLayout.get(e.from));
@@ -373,7 +390,7 @@ function renderBinaryTree({ heap, pointers, speed, animationsEnabled }) {
               y1={p1.y + nodeR}
               x2={p2.x}
               y2={p2.y - nodeR}
-              stroke="#94a3b8"
+              stroke={isDark ? '#475569' : '#94a3b8'}
               strokeWidth={2}
             />
           );
@@ -397,11 +414,11 @@ function renderBinaryTree({ heap, pointers, speed, animationsEnabled }) {
                 <text
                   key={`tptr-${ptr.name}-${info.id}`}
                   x={pos.x}
-                  y={pos.y - nodeR - 6 - pIdx * 13}
+                  y={pos.y - nodeR - 7 - pIdx * 14}
                   textAnchor="middle"
                   fontSize={10.5}
                   fontWeight={700}
-                  fontFamily="monospace"
+                  fontFamily={MONO_FONT}
                   fill={ptr.color}
                 >
                   {ptr.name}
@@ -413,8 +430,8 @@ function renderBinaryTree({ heap, pointers, speed, animationsEnabled }) {
                 r={nodeR}
                 initial={false}
                 animate={{
-                  fill: activeTopPtr ? '#2563eb' : '#ffffff',
-                  stroke: activeTopPtr ? '#1e3a8a' : '#0d9488',
+                  fill: activeTopPtr ? '#4f46e5' : isDark ? '#1e293b' : '#ffffff',
+                  stroke: activeTopPtr ? (isDark ? '#a5b4fc' : '#312e81') : '#14b8a6',
                 }}
                 transition={{ duration }}
                 strokeWidth={activeTopPtr ? 2.6 : 2}
@@ -423,10 +440,10 @@ function renderBinaryTree({ heap, pointers, speed, animationsEnabled }) {
                 x={pos.x}
                 y={pos.y + 5}
                 textAnchor="middle"
-                fontSize={13}
+                fontSize={13.5}
                 fontWeight={700}
-                fontFamily="monospace"
-                fill={activeTopPtr ? '#ffffff' : '#0f172a'}
+                fontFamily={MONO_FONT}
+                fill={activeTopPtr ? '#ffffff' : isDark ? '#f1f5f9' : '#0f172a'}
               >
                 {label}
               </text>
@@ -445,9 +462,11 @@ export default function LinkedStructureView({
   speed = 1,
   animationsEnabled = true,
 }) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+
   const heap = currentStep?.heap;
   const kind = useMemo(() => classifyHeapStructure(heap), [heap]);
-
   const pointers = useMemo(() => collectRefPointers(currentStep?.stack || []), [currentStep]);
   const orderedIds = useMemo(
     () => (kind === 'list' ? buildStableListOrder(steps, heap) : []),
@@ -461,19 +480,27 @@ export default function LinkedStructureView({
   return (
     <Paper variant="outlined" sx={{ p: 1.5 }}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-          {kind === 'tree' ? 'Cây nhị phân (Heap)' : 'Danh sách liên kết (Heap)'}
-        </Typography>
+        <Stack direction="row" spacing={1} alignItems="center">
+          {kind === 'tree' ? (
+            <AccountTreeIcon sx={{ fontSize: 18, color: 'secondary.main' }} />
+          ) : (
+            <LinearScaleIcon sx={{ fontSize: 18, color: 'secondary.main' }} />
+          )}
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            {kind === 'tree' ? 'Cây nhị phân (Heap)' : 'Danh sách liên kết (Heap)'}
+          </Typography>
+        </Stack>
         <Chip
           size="small"
           variant="outlined"
           color="secondary"
           label={`${Object.keys(heap).length} nút`}
+          sx={{ fontFamily: MONO_FONT, height: 22 }}
         />
       </Stack>
 
       {kind === 'tree'
-        ? renderBinaryTree({ heap, pointers, speed, animationsEnabled })
+        ? renderBinaryTree({ heap, pointers, speed, animationsEnabled, isDark })
         : renderLinkedList({
             heap,
             orderedIds,
@@ -481,6 +508,7 @@ export default function LinkedStructureView({
             prevHeap: prevStep?.heap || null,
             speed,
             animationsEnabled,
+            isDark,
           })}
     </Paper>
   );

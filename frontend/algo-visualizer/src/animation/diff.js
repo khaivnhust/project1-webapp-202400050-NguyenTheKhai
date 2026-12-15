@@ -720,5 +720,265 @@ export function filterImportantSteps(steps = []) {
   return kept;
 }
 
+/**
+ * Computes summary metrics and slider event markers across a trace.
+ */
+export function computeTraceMetrics(steps = [], codeLines = []) {
+  if (!Array.isArray(steps) || steps.length === 0) {
+    return {
+      totalSteps: 0,
+      swaps: 0,
+      comparisons: 0,
+      maxStackDepth: 0,
+      callCount: 0,
+      markers: [],
+    };
+  }
+
+  let swaps = 0;
+  let comparisons = 0;
+  let maxStackDepth = 0;
+  const seenCalls = new Set();
+  const markers = [];
+
+  // Track primary arrays for swap/comparison metrics
+  const prevByArr = new Map();
+  const preWriteByArr = new Map();
+  const pendingSingleWrite = new Map();
+
+  for (let t = 0; t < steps.length; t++) {
+    const step = steps[t];
+    const stack = step?.stack || [];
+    maxStackDepth = Math.max(maxStackDepth, stack.length);
+
+    const cid = step?.callId ?? stack[stack.length - 1]?.callId;
+    if (cid !== undefined && cid !== null) {
+      seenCalls.add(cid);
+    }
+
+    const top = stack[stack.length - 1];
+    const locals = top?.locals || {};
+    const line =
+      step?.line >= 1 && step.line <= codeLines.length ? codeLines[step.line - 1] : '';
+
+    let markerKind = null;
+    if (step?.event === 'exception') {
+      markerKind = 'exception';
+    } else if (step?.event === 'call' && stack.length > 1) {
+      markerKind = 'call';
+    }
+
+    for (const [name, val] of Object.entries(locals)) {
+      if (val?.type !== 'array' || !Array.isArray(val.elements)) continue;
+      const prev = prevByArr.get(name) || [];
+      const earlier = preWriteByArr.get(name) || null;
+      const d = diffArray(prev, val.elements, {
+        earlierElements: earlier,
+        sourceLine: line,
+        arrayName: name,
+        locals,
+      });
+      if (d.action === 'swap') {
+        swaps++;
+        markerKind = 'swap';
+        preWriteByArr.set(name, val.elements);
+        pendingSingleWrite.delete(name);
+      } else if (d.action === 'write' && d.writes.length === 1) {
+        if (!pendingSingleWrite.has(name)) {
+          preWriteByArr.set(name, prev);
+          pendingSingleWrite.set(name, d.writes[0].index);
+        } else {
+          preWriteByArr.set(name, val.elements);
+          pendingSingleWrite.delete(name);
+        }
+      } else if (d.action === 'write') {
+        preWriteByArr.set(name, val.elements);
+        pendingSingleWrite.delete(name);
+      }
+      if (d.comparisons.length > 0) {
+        comparisons++;
+      }
+      prevByArr.set(name, val.elements);
+    }
+
+    if (markerKind && steps.length > 1) {
+      markers.push({ index: t, ratio: t / (steps.length - 1), kind: markerKind });
+    }
+  }
+
+  return {
+    totalSteps: steps.length,
+    swaps,
+    comparisons,
+    maxStackDepth,
+    callCount: seenCalls.size,
+    markers: markers.slice(0, 120),
+  };
+}
+
+function getHeapLabel(heap, id) {
+  const obj = heap?.[id];
+  if (!obj) return `#${id}`;
+  const f = obj.fields || {};
+  for (const k of ['val', 'value', 'data', 'key']) {
+    if (k in f && f[k]?.value !== undefined) return String(f[k].value);
+  }
+  return obj.class || `#${id}`;
+}
+
+/**
+ * Generates a concise Vietnamese explanation of what happened at the current step.
+ */
+export function narrateStep(steps, stepIndex, prevStepIndex, codeLines = []) {
+  if (!Array.isArray(steps) || steps.length === 0 || stepIndex < 0 || stepIndex >= steps.length) {
+    return null;
+  }
+
+  const curr = steps[stepIndex];
+  const prevIdx = prevStepIndex >= 0 && prevStepIndex < steps.length ? prevStepIndex : stepIndex - 1;
+  const prev = prevIdx >= 0 ? steps[prevIdx] : null;
+  const earlierIdx = prevIdx >= 0 ? prevIdx + (prevIdx - stepIndex) : stepIndex - 2;
+  const earlier = earlierIdx >= 0 && earlierIdx < steps.length ? steps[earlierIdx] : null;
+
+  const stack = curr?.stack || [];
+  const top = stack[stack.length - 1] || null;
+  const locals = top?.locals || {};
+  const lineNum = curr?.line || 0;
+  const sourceLine =
+    lineNum >= 1 && lineNum <= codeLines.length ? codeLines[lineNum - 1].trim() : '';
+
+  if (curr.event === 'exception') {
+    return {
+      kind: 'error',
+      badge: 'Ngoại lệ',
+      text: `Phát sinh lỗi thực thi tại dòng ${lineNum}${sourceLine ? `: ${sourceLine}` : ''}`,
+    };
+  }
+
+  if (curr.event === 'call' && top) {
+    const args = summarizeCallArgs(locals);
+    return {
+      kind: 'call',
+      badge: 'Gọi hàm',
+      text: `Bắt đầu thực thi ${top.function}(${args}) tại dòng ${lineNum}`,
+    };
+  }
+
+  if (curr.event === 'return' && top) {
+    const rv = formatReturnValue(curr.returnValue);
+    return {
+      kind: 'return',
+      badge: 'Trả về',
+      text:
+        rv !== null
+          ? `Hàm ${top.function}() trả về giá trị ${rv}`
+          : `Kết thúc hàm ${top.function}()`,
+    };
+  }
+
+  // Check heap pointer mutations (e.g., linked list reversal)
+  if (curr.heap && prev?.heap) {
+    for (const [id, obj] of Object.entries(curr.heap)) {
+      const prevObj = prev.heap[id];
+      if (!prevObj) continue;
+      for (const fieldName of ['next', 'prev', 'left', 'right']) {
+        const curRef = obj?.fields?.[fieldName];
+        const prevRef = prevObj?.fields?.[fieldName];
+        if (!curRef && !prevRef) continue;
+        const curId = curRef?.type === 'ref' ? String(curRef.id) : null;
+        const prevId = prevRef?.type === 'ref' ? String(prevRef.id) : null;
+        if (curId !== prevId) {
+          const srcLabel = getHeapLabel(curr.heap, id);
+          const dstLabel = curId ? getHeapLabel(curr.heap, curId) : 'null';
+          return {
+            kind: 'pointer',
+            badge: 'Đổi liên kết',
+            text: `Cập nhật con trỏ ${fieldName} của nút ${srcLabel} → ${dstLabel}`,
+          };
+        }
+      }
+    }
+  }
+
+  // Check 1D array actions (swap / write / compare)
+  for (const [name, val] of Object.entries(locals)) {
+    if (val?.type !== 'array') continue;
+    const prevTop = prev?.stack?.[prev.stack.length - 1];
+    const earlierTop = earlier?.stack?.[earlier.stack.length - 1];
+    const d = diffArray(prevTop?.locals?.[name]?.elements || [], val.elements || [], {
+      earlierElements: earlierTop?.locals?.[name]?.elements || null,
+      sourceLine,
+      arrayName: name,
+      locals,
+    });
+    if (d.action === 'swap' && d.swap) {
+      const [a, b] = d.swap.indices;
+      return {
+        kind: 'swap',
+        badge: 'Hoán đổi',
+        text: `Hoán đổi ${name}[${a}] ⇄ ${name}[${b}] (${val.elements[a]?.value} ⇄ ${val.elements[b]?.value})`,
+      };
+    }
+    if (d.action === 'write' && d.writes.length > 0) {
+      const w = d.writes[0];
+      return {
+        kind: 'write',
+        badge: 'Gán phần tử',
+        text: `Cập nhật ${name}[${w.index}]: ${w.oldValue ?? '∅'} → ${w.newValue}`,
+      };
+    }
+    if (d.comparisons.length > 0) {
+      const c = d.comparisons[0];
+      const rhs =
+        c.rightIndex !== null
+          ? `${name}[${c.rightIndex}] (${c.rightVal})`
+          : `${c.rightLabel ?? c.rightVal}`;
+      return {
+        kind: 'compare',
+        badge: 'So sánh',
+        text: `So sánh ${name}[${c.leftIndex}] (${c.leftVal}) ${c.operator} ${rhs}`,
+      };
+    }
+  }
+
+  // Check 2D array writes
+  for (const [name, val] of Object.entries(locals)) {
+    if (val?.type !== 'array2d') continue;
+    const prevTop = prev?.stack?.[prev.stack.length - 1];
+    const d2 = diffArray2D(prevTop?.locals?.[name], val, { sourceLine, arrayName: name, locals });
+    if (d2.writes.length > 0) {
+      const w = d2.writes[0];
+      const readHint =
+        d2.reads.length > 0
+          ? ` (từ ${d2.reads.map((r) => `[${r.row}][${r.col}]`).join(', ')})`
+          : '';
+      return {
+        kind: 'write',
+        badge: 'Cập nhật bảng',
+        text: `Gán ${name}[${w.row}][${w.col}]: ${w.oldValue ?? 0} → ${w.newValue}${readHint}`,
+      };
+    }
+  }
+
+  // Check new stdout
+  if (prev && (curr.stdout || '').length > (prev.stdout || '').length) {
+    const added = curr.stdout.slice((prev.stdout || '').length).trim();
+    if (added) {
+      return {
+        kind: 'output',
+        badge: 'In kết quả',
+        text: `Xuất ra màn hình: "${added.length > 48 ? `${added.slice(0, 48)}…` : added}"`,
+      };
+    }
+  }
+
+  return {
+    kind: 'step',
+    badge: `Dòng ${lineNum}`,
+    text: sourceLine || `Đang thực thi bước ${stepIndex + 1}`,
+  };
+}
+
+
 
 

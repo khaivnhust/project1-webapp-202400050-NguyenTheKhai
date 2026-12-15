@@ -1,8 +1,24 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
-import { Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
+import {
+  Box,
+  Button,
+  Chip,
+  IconButton,
+  Paper,
+  Stack,
+  Tooltip,
+  Typography,
+  useTheme,
+} from '@mui/material';
 import LockIcon from '@mui/icons-material/Lock';
 import EditIcon from '@mui/icons-material/Edit';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import CheckIcon from '@mui/icons-material/Check';
+import RestartAltIcon from '@mui/icons-material/RestartAlt';
+import TextIncreaseIcon from '@mui/icons-material/TextIncrease';
+import TextDecreaseIcon from '@mui/icons-material/TextDecrease';
+import { MONO_FONT } from '../theme';
 
 const MONACO_LANG_MAP = {
   java: 'java',
@@ -20,11 +36,19 @@ export default function CodeEditor({
   locked,
   onUnlock,
   onRun,
+  onResetExample,
+  canReset = false,
 }) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+
   const editorRef = useRef(null);
   const monacoRef = useRef(null);
   const decorationsRef = useRef(null);
   const onRunRef = useRef(onRun);
+
+  const [fontSize, setFontSize] = useState(14);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     onRunRef.current = onRun;
@@ -86,6 +110,14 @@ export default function CodeEditor({
     applyDecorations();
   }, [currentLine, errorLine, code]);
 
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {}
+  };
+
   return (
     <Paper
       variant="outlined"
@@ -106,28 +138,74 @@ export default function CodeEditor({
           py: 0.75,
           borderBottom: '1px solid',
           borderColor: 'divider',
-          bgcolor: '#f8fafc',
+          bgcolor: isDark ? 'rgba(30, 41, 59, 0.65)' : '#f8fafc',
+          gap: 1,
+          flexWrap: 'wrap',
         }}
       >
-        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-          Trình soạn thảo mã nguồn
-        </Typography>
         <Stack direction="row" spacing={1} alignItems="center">
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            Trình soạn thảo mã nguồn
+          </Typography>
           {currentLine ? (
             <Chip
               size="small"
               color="primary"
               variant="outlined"
               label={`Dòng ${currentLine}`}
+              sx={{ height: 22, fontFamily: MONO_FONT, fontSize: '0.72rem' }}
             />
           ) : null}
+        </Stack>
+
+        <Stack direction="row" spacing={0.5} alignItems="center">
+          <Tooltip title="Giảm cỡ chữ">
+            <IconButton
+              size="small"
+              onClick={() => setFontSize((s) => Math.max(11, s - 1))}
+              sx={{ p: 0.4 }}
+            >
+              <TextDecreaseIcon sx={{ fontSize: 16 }} />
+            </IconButton>
+          </Tooltip>
+          <Typography variant="caption" sx={{ fontFamily: MONO_FONT, color: 'text.secondary', minWidth: 22, textAlign: 'center' }}>
+            {fontSize}
+          </Typography>
+          <Tooltip title="Tăng cỡ chữ">
+            <IconButton
+              size="small"
+              onClick={() => setFontSize((s) => Math.min(22, s + 1))}
+              sx={{ p: 0.4 }}
+            >
+              <TextIncreaseIcon sx={{ fontSize: 16 }} />
+            </IconButton>
+          </Tooltip>
+
+          <Tooltip title={copied ? 'Đã sao chép!' : 'Sao chép mã nguồn'}>
+            <IconButton size="small" onClick={handleCopy} sx={{ p: 0.4 }}>
+              {copied ? (
+                <CheckIcon sx={{ fontSize: 16, color: 'success.main' }} />
+              ) : (
+                <ContentCopyIcon sx={{ fontSize: 15 }} />
+              )}
+            </IconButton>
+          </Tooltip>
+
+          {canReset && onResetExample && (
+            <Tooltip title="Khôi phục ví dụ gốc">
+              <IconButton size="small" onClick={onResetExample} sx={{ p: 0.4 }}>
+                <RestartAltIcon sx={{ fontSize: 17 }} />
+              </IconButton>
+            </Tooltip>
+          )}
+
           {locked ? (
             <Button
               size="small"
               variant="text"
-              startIcon={<EditIcon fontSize="small" />}
+              startIcon={<EditIcon sx={{ fontSize: 15 }} />}
               onClick={onUnlock}
-              sx={{ py: 0, minHeight: 24, textTransform: 'none' }}
+              sx={{ py: 0.1, px: 0.75, minHeight: 24, fontSize: '0.76rem' }}
             >
               Mở khóa sửa
             </Button>
@@ -135,11 +213,11 @@ export default function CodeEditor({
             <Chip
               size="small"
               variant="outlined"
-              label="Chế độ soạn thảo"
-              sx={{ height: 24 }}
+              label="Soạn thảo"
+              sx={{ height: 22, fontSize: '0.7rem' }}
             />
           )}
-          {locked && <LockIcon fontSize="small" color="action" />}
+          {locked && <LockIcon sx={{ fontSize: 15, color: 'text.secondary' }} />}
         </Stack>
       </Stack>
 
@@ -150,16 +228,21 @@ export default function CodeEditor({
           value={code}
           onChange={(val) => onChange(val ?? '')}
           onMount={handleMount}
-          theme="vs"
+          theme={isDark ? 'vs-dark' : 'vs'}
           options={{
             readOnly: locked,
             minimap: { enabled: false },
-            fontSize: 13.5,
+            fontFamily: MONO_FONT,
+            fontLigatures: true,
+            fontSize,
+            lineHeight: Math.round(fontSize * 1.55),
             lineNumbers: 'on',
             glyphMargin: true,
             scrollBeyondLastLine: false,
             automaticLayout: true,
             tabSize: 4,
+            smoothScrolling: true,
+            padding: { top: 10, bottom: 10 },
             renderLineHighlight: locked ? 'none' : 'line',
           }}
         />
