@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Paper, Stack, Typography } from '@mui/material';
 import { fetchExamples, fetchLanguages, runTrace } from './api/traceApi';
 import { usePlayback } from './hooks/usePlayback';
+import { filterImportantSteps } from './animation/diff';
 import Toolbar from './components/Toolbar.jsx';
 import CodeEditor from './components/CodeEditor.jsx';
 import PlaybackControls from './components/PlaybackControls.jsx';
@@ -59,11 +60,13 @@ using namespace std;
 
 int main() {
     vector<int> arr = {5, 2, 8, 1, 3};
-    int n = arr.size();
+    int n = (int)arr.size();
     for (int i = 0; i < n - 1; i++) {
         for (int j = 0; j < n - 1 - i; j++) {
             if (arr[j] > arr[j + 1]) {
-                swap(arr[j], arr[j + 1]);
+                int tmp = arr[j];
+                arr[j] = arr[j + 1];
+                arr[j + 1] = tmp;
             }
         }
     }
@@ -83,9 +86,22 @@ export default function App() {
   const [trace, setTrace] = useState(null);
   const [requestError, setRequestError] = useState(null);
   const [animationsEnabled, setAnimationsEnabled] = useState(true);
+  const [importantOnly, setImportantOnly] = useState(false);
 
-  const steps = trace?.steps || [];
+  const rawSteps = trace?.steps || [];
+  const steps = useMemo(
+    () => (importantOnly ? filterImportantSteps(rawSteps) : rawSteps),
+    [rawSteps, importantOnly]
+  );
+
   const playback = usePlayback(steps.length);
+
+  // When a runtime error produces steps ending in an exception, jump to the crash step
+  useEffect(() => {
+    if (trace?.error && trace.error.type === 'runtime' && steps.length > 0) {
+      playback.goTo(steps.length - 1);
+    }
+  }, [trace, steps.length]);
 
   useEffect(() => {
     fetchLanguages()
@@ -139,6 +155,7 @@ export default function App() {
   };
 
   const handleRun = async () => {
+    if (running) return;
     setRunning(true);
     setRequestError(null);
     playback.setIsPlaying(false);
@@ -226,11 +243,18 @@ export default function App() {
             errorLine={activeError?.line || null}
             locked={isViewingTrace}
             onUnlock={handleEditCode}
+            onRun={handleRun}
           />
         </Box>
 
         <Stack spacing={1.5} sx={{ minWidth: 0, overflowY: 'auto', pr: { md: 0.5 } }}>
-          <ErrorBanner error={activeError} truncated={Boolean(trace?.truncated)} />
+          <ErrorBanner
+            error={activeError}
+            truncated={Boolean(trace?.truncated)}
+            totalSteps={rawSteps.length}
+            locked={isViewingTrace}
+            onEditCode={handleEditCode}
+          />
 
           {!isViewingTrace && !activeError && (
             <Paper variant="outlined" sx={{ p: 3, textAlign: 'center', bgcolor: '#ffffff' }}>
@@ -239,7 +263,10 @@ export default function App() {
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 Chọn một ví dụ mẫu hoặc dán mã nguồn của bạn vào trình soạn thảo bên trái, sau đó nhấn{' '}
-                <strong>Chạy</strong> để quan sát từng bước thực thi.
+                <strong>Chạy</strong> (hoặc <code>Ctrl+Enter</code>) để quan sát từng bước thực thi.
+              </Typography>
+              <Typography variant="caption" color="text.disabled" sx={{ display: 'block', mt: 1 }}>
+                Phím tắt khi xem: ← / → chuyển bước, Space phát/tạm dừng.
               </Typography>
             </Paper>
           )}
@@ -287,12 +314,15 @@ export default function App() {
       <PlaybackControls
         stepIndex={playback.stepIndex}
         totalSteps={steps.length}
+        rawTotalSteps={rawSteps.length}
         currentEvent={currentStep?.event}
         isPlaying={playback.isPlaying}
         speed={playback.speed}
         onSpeedChange={playback.setSpeed}
         animationsEnabled={animationsEnabled}
         onToggleAnimations={setAnimationsEnabled}
+        importantOnly={importantOnly}
+        onToggleImportantOnly={setImportantOnly}
         onFirst={playback.goFirst}
         onPrev={playback.goPrev}
         onTogglePlay={playback.togglePlay}

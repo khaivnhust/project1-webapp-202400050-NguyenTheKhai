@@ -1,5 +1,6 @@
 import React from 'react';
-import { Alert, AlertTitle, Box, Stack } from '@mui/material';
+import { Alert, AlertTitle, Box, Button, Stack } from '@mui/material';
+import EditIcon from '@mui/icons-material/Edit';
 
 const ERROR_TITLES = {
   compile: 'Lỗi biên dịch',
@@ -8,13 +9,28 @@ const ERROR_TITLES = {
   validation: 'Dữ liệu không hợp lệ',
 };
 
-export default function ErrorBanner({ error, truncated }) {
+export default function ErrorBanner({ error, truncated, totalSteps = 0, locked = false, onEditCode }) {
   if (!error && !truncated) return null;
 
   return (
     <Stack spacing={1}>
       {error && (
-        <Alert severity="error">
+        <Alert
+          severity="error"
+          action={
+            locked && onEditCode ? (
+              <Button
+                color="inherit"
+                size="small"
+                startIcon={<EditIcon fontSize="small" />}
+                onClick={onEditCode}
+                sx={{ whiteSpace: 'nowrap' }}
+              >
+                Sửa mã
+              </Button>
+            ) : null
+          }
+        >
           <AlertTitle sx={{ fontWeight: 700 }}>
             {ERROR_TITLES[error.type] || 'Lỗi'}
             {error.line ? ` (dòng ${error.line})` : ''}
@@ -35,7 +51,7 @@ export default function ErrorBanner({ error, truncated }) {
       )}
       {truncated && (
         <Alert severity="warning">
-          Chương trình vượt quá giới hạn theo dõi (tối đa 5.000 bước hoặc giới hạn đầu ra); kết quả đã được cắt bớt để đảm bảo an toàn.
+          Chương trình vượt quá giới hạn theo dõi ({totalSteps > 0 ? `${totalSteps} bước đã ghi lại, ` : ''}tối đa 5.000 bước hoặc giới hạn bộ nhớ/đầu ra). Kết quả đã được cắt bớt để tránh treo trình duyệt.
         </Alert>
       )}
     </Stack>

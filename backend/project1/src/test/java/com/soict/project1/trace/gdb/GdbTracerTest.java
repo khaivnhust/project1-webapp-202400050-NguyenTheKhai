@@ -195,6 +195,25 @@ class GdbTracerTest {
     }
 
     @Test
+    void cppOutOfRangeVectorAtReportsRuntimeErrorAndLine() {
+        String code = """
+                #include <vector>
+                using namespace std;
+                int main() {
+                    vector<int> a = {1, 2, 3};
+                    int x = a.at(10);
+                    return x;
+                }
+                """;
+
+        TraceResult result = tracer.trace("cpp", code, "");
+
+        assertThat(result.error()).isNotNull();
+        assertThat(result.error().type()).isEqualTo("runtime");
+        assertThat(result.error().line()).isEqualTo(5);
+    }
+
+    @Test
     void infiniteLoopStopsWithTruncatedOrTimeout() {
         String code = """
                 int main() {

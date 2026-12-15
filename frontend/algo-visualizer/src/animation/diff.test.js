@@ -8,6 +8,7 @@ import {
   diffArray2D,
   evaluateIndexExpr,
   extractPointersAndRange,
+  filterImportantSteps,
   isAdjacencyMatrix,
 } from './diff';
 
@@ -231,5 +232,24 @@ describe('diffArray', () => {
     expect(classifyHeapStructure(listHeap)).toBe('list');
     expect(classifyHeapStructure(treeHeap)).toBe('tree');
     expect(classifyHeapStructure({})).toBeNull();
+  });
+
+  it('filters out non-mutating boilerplate steps in important-steps mode', () => {
+    const mk = (line, event, xVal, stdout = '') => ({
+      line,
+      event,
+      stdout,
+      stack: [{ function: 'main', line, locals: { x: { type: 'int', value: xVal } } }],
+    });
+    const steps = [
+      mk(1, 'step', 0),
+      mk(2, 'step', 0), // unchanged data -> skipped
+      mk(3, 'step', 1), // x changed -> kept
+      mk(4, 'step', 1), // unchanged -> skipped
+      mk(5, 'step', 1, 'hi'), // stdout changed -> kept
+      mk(6, 'return', 1, 'hi'), // key event + last -> kept
+    ];
+    const filtered = filterImportantSteps(steps);
+    expect(filtered.map((s) => s.line)).toEqual([1, 3, 5, 6]);
   });
 });
