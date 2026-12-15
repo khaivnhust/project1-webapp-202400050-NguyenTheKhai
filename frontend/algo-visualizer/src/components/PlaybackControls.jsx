@@ -3,12 +3,14 @@ import {
   Box,
   Chip,
   FormControl,
+  FormControlLabel,
   IconButton,
   MenuItem,
   Paper,
   Select,
   Slider,
   Stack,
+  Switch,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -35,6 +37,8 @@ export default function PlaybackControls({
   isPlaying,
   speed,
   onSpeedChange,
+  animationsEnabled,
+  onToggleAnimations,
   onFirst,
   onPrev,
   onTogglePlay,
@@ -125,7 +129,7 @@ export default function PlaybackControls({
           />
         </Box>
 
-        <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flexShrink: 0 }}>
+        <Stack direction="row" spacing={1.25} alignItems="center" flexWrap="wrap" sx={{ flexShrink: 0 }}>
           {eventInfo && (
             <Chip
               size="small"
@@ -137,12 +141,12 @@ export default function PlaybackControls({
 
           <Typography
             variant="body2"
-            sx={{ fontWeight: 600, minWidth: 105, textAlign: 'center' }}
+            sx={{ fontWeight: 600, minWidth: 100, textAlign: 'center' }}
           >
             {disabled ? 'Bước 0 / 0' : `Bước ${stepIndex + 1} / ${totalSteps}`}
           </Typography>
 
-          <FormControl size="small" sx={{ minWidth: 78 }}>
+          <FormControl size="small" sx={{ minWidth: 74 }}>
             <Select
               value={speed}
               onChange={(e) => onSpeedChange(Number(e.target.value))}
@@ -155,6 +159,18 @@ export default function PlaybackControls({
               ))}
             </Select>
           </FormControl>
+
+          <FormControlLabel
+            sx={{ m: 0 }}
+            control={
+              <Switch
+                size="small"
+                checked={animationsEnabled}
+                onChange={(e) => onToggleAnimations(e.target.checked)}
+              />
+            }
+            label={<Typography variant="caption" sx={{ fontWeight: 600 }}>Hiệu ứng</Typography>}
+          />
         </Stack>
       </Stack>
     </Paper>

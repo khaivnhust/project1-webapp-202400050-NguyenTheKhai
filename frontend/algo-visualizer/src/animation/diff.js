@@ -1,0 +1,446 @@
+const POINTER_NAMES = new Set([
+  'i', 'j', 'k', 'l', 'r', 'p', 'q', 'idx', 'index', 'pos', 'found',
+  'lo', 'hi', 'low', 'high', 'left', 'right', 'mid', 'pivot',
+  'minIdx', 'maxIdx', 'min_idx', 'max_idx', 'start', 'end', 'cur', 'curr',
+]);
+
+const RANGE_PAIRS = [
+  ['lo', 'hi'],
+  ['low', 'high'],
+  ['left', 'right'],
+  ['l', 'r'],
+  ['start', 'end'],
+];
+
+function scalarKey(el) {
+  if (!el) return 'undefined';
+  return `${el.type}:${el.value ?? el.id ?? ''}`;
+}
+
+export function extractArrayValues(val) {
+  if (!val || val.type !== 'array' || !Array.isArray(val.elements)) {
+    return [];
+  }
+  return val.elements;
+}
+
+/**
+ * Safely evaluates simple integer index expressions like `j`, `j + 1`, `i - 1`, `mid`, `0`, `n - 1`.
+ */
+export function evaluateIndexExpr(expr, locals = {}) {
+  if (!expr) return null;
+  const trimmed = expr.trim();
+  if (/^-?\d+$/.test(trimmed)) {
+    return parseInt(trimmed, 10);
+  }
+  if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(trimmed)) {
+    const v = locals[trimmed];
+    return v && v.type === 'int' && typeof v.value === 'number' ? v.value : null;
+  }
+  const binMatch = trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*|-?\d+)\s*([+-])\s*([A-Za-z_][A-Za-z0-9_]*|-?\d+)$/);
+  if (binMatch) {
+    const left = evaluateIndexExpr(binMatch[1], locals);
+    const right = evaluateIndexExpr(binMatch[3], locals);
+    if (left === null || right === null) return null;
+    return binMatch[2] === '+' ? left + right : left - right;
+  }
+  return null;
+}
+
+/**
+ * Detects array reads and comparisons on the current source line, e.g.:
+ * - `if (arr[j] > arr[j + 1])`
+ * - `if (arr[mid] == target)`
+ */
+export function detectSourceReadsAndComparisons(sourceLine, arrayName, elements, locals = {}) {
+  if (!sourceLine || !arrayName || !elements || elements.length === 0) {
+    return { reads: [], comparisons: [] };
+  }
+
+  const escaped = arrayName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const readsSet = new Set();
+  const comparisons = [];
+
+  // 1. Two-element comparison: arr[e1] <op> arr[e2]
+  const pairRegex = new RegExp(
+    `\\b${escaped}\\s*\\[([^\\]]+)\\]\\s*(<=|>=|==|!=|<|>)\\s*${escaped}\\s*\\[([^\\]]+)\\]`,
+    'g'
+  );
+  let match;
+  while ((match = pairRegex.exec(sourceLine)) !== null) {
+    const idx1 = evaluateIndexExpr(match[1], locals);
+    const op = match[2];
+    const idx2 = evaluateIndexExpr(match[3], locals);
+    if (
+      idx1 !== null &&
+      idx2 !== null &&
+      idx1 >= 0 &&
+      idx1 < elements.length &&
+      idx2 >= 0 &&
+      idx2 < elements.length
+    ) {
+      readsSet.add(idx1);
+      readsSet.add(idx2);
+      comparisons.push({
+        leftIndex: idx1,
+        rightIndex: idx2,
+        operator: op,
+        leftVal: elements[idx1]?.value,
+        rightVal: elements[idx2]?.value,
+      });
+    }
+  }
+
+  // 2. Single-element comparison against a scalar variable/literal: arr[e1] <op> target
+  if (comparisons.length === 0) {
+    const singleCmpRegex = new RegExp(
+      `\\b${escaped}\\s*\\[([^\\]]+)\\]\\s*(<=|>=|==|!=|<|>)\\s*([A-Za-z_][A-Za-z0-9_]*|-?\\d+)`,
+      'g'
+    );
+    while ((match = singleCmpRegex.exec(sourceLine)) !== null) {
+      const idx = evaluateIndexExpr(match[1], locals);
+      const op = match[2];
+      const rhsRaw = match[3];
+      if (idx !== null && idx >= 0 && idx < elements.length) {
+        readsSet.add(idx);
+        const rhsVal = evaluateIndexExpr(rhsRaw, locals);
+        comparisons.push({
+          leftIndex: idx,
+          rightIndex: null,
+          operator: op,
+          leftVal: elements[idx]?.value,
+          rightVal: rhsVal !== null ? rhsVal : rhsRaw,
+          rightLabel: rhsRaw,
+        });
+      }
+    }
+  }
+
+  // 3. Any reads of arr[expr] on this line
+  const accessRegex = new RegExp(`\\b${escaped}\\s*\\[([^\\]]+)\\]`, 'g');
+  while ((match = accessRegex.exec(sourceLine)) !== null) {
+    const idx = evaluateIndexExpr(match[1], locals);
+    if (idx !== null && idx >= 0 && idx < elements.length) {
+      readsSet.add(idx);
+    }
+  }
+
+  return {
+    reads: Array.from(readsSet),
+    comparisons,
+  };
+}
+
+/**
+ * Diffs two snapshots of an array (`fromElements` -> `toElements`) to detect swaps or writes.
+ * Optionally accepts `earlierElements` (e.g., 2 steps earlier) to detect 3-line temp-variable swaps
+ * (`tmp = a[i]; a[i] = a[j]; a[j] = tmp;`) upon completion.
+ */
+export function diffArray(fromElements, toElements, options = {}) {
+  const from = Array.isArray(fromElements) ? fromElements : [];
+  const to = Array.isArray(toElements) ? toElements : [];
+  const earlier = Array.isArray(options.earlierElements) ? options.earlierElements : null;
+
+  const result = {
+    action: 'none',
+    swap: null,
+    writes: [],
+    reads: [],
+    comparisons: [],
+  };
+
+  if (from.length > 0 && from.length === to.length) {
+    const changed = [];
+    for (let i = 0; i < to.length; i++) {
+      if (scalarKey(from[i]) !== scalarKey(to[i])) {
+        changed.push({
+          index: i,
+          oldValue: from[i]?.value,
+          newValue: to[i]?.value,
+        });
+      }
+    }
+
+    if (changed.length === 2) {
+      const [c0, c1] = changed;
+      const a = c0.index;
+      const b = c1.index;
+      if (scalarKey(to[a]) === scalarKey(from[b]) && scalarKey(to[b]) === scalarKey(from[a])) {
+        result.action = 'swap';
+        result.swap = { indices: [a, b] };
+      } else {
+        result.action = 'write';
+        result.writes = changed;
+      }
+    } else if (changed.length === 1) {
+      // Check if this single write completes a 3-line temp swap relative to `earlier`
+      let detectedMultiSwap = null;
+      if (earlier && earlier.length === to.length) {
+        const earlierDiffs = [];
+        for (let i = 0; i < to.length; i++) {
+          if (scalarKey(earlier[i]) !== scalarKey(to[i])) {
+            earlierDiffs.push(i);
+          }
+        }
+        if (earlierDiffs.length === 2) {
+          const [a, b] = earlierDiffs;
+          if (
+            scalarKey(to[a]) === scalarKey(earlier[b]) &&
+            scalarKey(to[b]) === scalarKey(earlier[a]) &&
+            (changed[0].index === a || changed[0].index === b)
+          ) {
+            detectedMultiSwap = { indices: [a, b], multiStep: true };
+          }
+        }
+      }
+
+      if (detectedMultiSwap) {
+        result.action = 'swap';
+        result.swap = detectedMultiSwap;
+        result.writes = changed;
+      } else {
+        result.action = 'write';
+        result.writes = changed;
+      }
+    } else if (changed.length > 2) {
+      result.action = 'write';
+      result.writes = changed;
+    }
+  } else if (to.length > 0 && from.length !== to.length && from.length > 0) {
+    // Array grew or shrank (e.g. push/pop)
+    const writes = [];
+    for (let i = 0; i < to.length; i++) {
+      if (i >= from.length || scalarKey(from[i]) !== scalarKey(to[i])) {
+        writes.push({ index: i, oldValue: from[i]?.value, newValue: to[i]?.value });
+      }
+    }
+    if (writes.length > 0) {
+      result.action = 'write';
+      result.writes = writes;
+    }
+  }
+
+  if (options.sourceLine && options.arrayName) {
+    const { reads, comparisons } = detectSourceReadsAndComparisons(
+      options.sourceLine,
+      options.arrayName,
+      to,
+      options.locals
+    );
+    result.reads = reads;
+    result.comparisons = comparisons;
+    if (result.action === 'none' && comparisons.length > 0) {
+      result.action = 'compare';
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Extracts active index pointers and active range window [lo, hi] from frame locals.
+ */
+export function extractPointersAndRange(locals = {}, arrayLength = 0) {
+  const pointers = [];
+  if (arrayLength <= 0) {
+    return { pointers, range: null };
+  }
+
+  for (const [varName, varVal] of Object.entries(locals)) {
+    if (varVal?.type !== 'int' || typeof varVal.value !== 'number') continue;
+    if (!POINTER_NAMES.has(varName)) continue;
+    if (varVal.value >= 0 && varVal.value < arrayLength) {
+      pointers.push({ name: varName, index: varVal.value });
+    }
+  }
+
+  let range = null;
+  for (const [lowKey, highKey] of RANGE_PAIRS) {
+    const loVal = locals[lowKey];
+    const hiVal = locals[highKey];
+    if (
+      loVal?.type === 'int' &&
+      hiVal?.type === 'int' &&
+      typeof loVal.value === 'number' &&
+      typeof hiVal.value === 'number' &&
+      loVal.value >= 0 &&
+      hiVal.value < arrayLength &&
+      loVal.value <= hiVal.value
+    ) {
+      range = { start: loVal.value, end: hiVal.value, lowLabel: lowKey, highLabel: highKey };
+      break;
+    }
+  }
+
+  return { pointers, range };
+}
+
+function getArrayAtStep(step, arrayName) {
+  const stack = step?.stack;
+  if (!stack || stack.length === 0) return null;
+  // Prefer top frame; fall back to bottom frame (main) if helper operates on same array name
+  const top = stack[stack.length - 1];
+  if (top?.locals?.[arrayName]?.type === 'array') {
+    return top.locals[arrayName].elements;
+  }
+  for (let i = stack.length - 2; i >= 0; i--) {
+    if (stack[i]?.locals?.[arrayName]?.type === 'array') {
+      return stack[i].locals[arrayName].elements;
+    }
+  }
+  return null;
+}
+
+/**
+ * Computes stable element IDs for an array across all trace steps so framer-motion
+ * can animate swaps smoothly both forward and backward.
+ */
+export function buildArrayTimeline(steps, arrayName) {
+  if (!Array.isArray(steps) || steps.length === 0 || !arrayName) {
+    return { idsByStep: [], sortedIndicesByStep: [] };
+  }
+
+  const idsByStep = new Array(steps.length).fill(null);
+  let currentIds = null;
+  let prevElems = null;
+  let preWriteElems = null;
+  let lastSingleWriteIdx = -1;
+
+  for (let t = 0; t < steps.length; t++) {
+    const elems = getArrayAtStep(steps[t], arrayName);
+    if (!elems) {
+      idsByStep[t] = null;
+      continue;
+    }
+
+    if (!currentIds || currentIds.length !== elems.length) {
+      currentIds = elems.map((_, i) => `${arrayName}-item-${i}`);
+      prevElems = elems;
+      preWriteElems = elems;
+      lastSingleWriteIdx = -1;
+      idsByStep[t] = [...currentIds];
+      continue;
+    }
+
+    const diff = diffArray(prevElems, elems, { earlierElements: preWriteElems });
+    if (diff.action === 'swap' && diff.swap) {
+      const [a, b] = diff.swap.indices;
+      const nextIds = [...currentIds];
+      [nextIds[a], nextIds[b]] = [nextIds[b], nextIds[a]];
+      currentIds = nextIds;
+      preWriteElems = elems;
+      lastSingleWriteIdx = -1;
+    } else if (diff.action === 'write' && diff.writes.length === 1) {
+      if (lastSingleWriteIdx === -1) {
+        // Save state right before first write of a potential 3-line swap
+        preWriteElems = prevElems;
+        lastSingleWriteIdx = diff.writes[0].index;
+      } else {
+        preWriteElems = elems;
+        lastSingleWriteIdx = -1;
+      }
+    } else if (diff.action === 'write') {
+      preWriteElems = elems;
+      lastSingleWriteIdx = -1;
+    }
+
+    prevElems = elems;
+    idsByStep[t] = [...currentIds];
+  }
+
+  // Detect sorted region (contiguous settled prefix or suffix matching final sorted order)
+  const sortedIndicesByStep = new Array(steps.length).fill(null);
+  let firstArr = null;
+  let finalArr = null;
+  for (let t = 0; t < steps.length; t++) {
+    const e = getArrayAtStep(steps[t], arrayName);
+    if (e && e.length >= 2) {
+      if (!firstArr) firstArr = e;
+      finalArr = e;
+    }
+  }
+
+  const isAllNumeric = (arr) =>
+    arr && arr.every((e) => (e.type === 'int' || e.type === 'double') && typeof e.value === 'number');
+
+  const isNonDecreasing = (arr) => {
+    for (let i = 1; i < arr.length; i++) {
+      if (arr[i].value < arr[i - 1].value) return false;
+    }
+    return true;
+  };
+
+  if (
+    firstArr &&
+    finalArr &&
+    firstArr.length === finalArr.length &&
+    isAllNumeric(firstArr) &&
+    isAllNumeric(finalArr) &&
+    !isNonDecreasing(firstArr) &&
+    isNonDecreasing(finalArr)
+  ) {
+    const n = finalArr.length;
+    // For each index i, find the earliest step after which index i never changes again and equals finalArr[i]
+    const settledFromStep = new Array(n).fill(steps.length);
+    for (let i = 0; i < n; i++) {
+      const targetKey = scalarKey(finalArr[i]);
+      let earliest = steps.length;
+      for (let t = steps.length - 1; t >= 0; t--) {
+        const e = getArrayAtStep(steps[t], arrayName);
+        if (!e || e.length !== n) break;
+        if (scalarKey(e[i]) === targetKey) {
+          earliest = t;
+        } else {
+          break;
+        }
+      }
+      settledFromStep[i] = earliest;
+    }
+
+    // Track whether array has mutated at least once before step t (avoid lighting up coincidental positions at step 0)
+    let firstMutationStep = steps.length;
+    for (let t = 1; t < steps.length; t++) {
+      const e = getArrayAtStep(steps[t], arrayName);
+      if (e && e.length === n) {
+        let same = true;
+        for (let i = 0; i < n; i++) {
+          if (scalarKey(e[i]) !== scalarKey(firstArr[i])) {
+            same = false;
+            break;
+          }
+        }
+        if (!same) {
+          firstMutationStep = t;
+          break;
+        }
+      }
+    }
+
+    for (let t = 0; t < steps.length; t++) {
+      if (t < firstMutationStep) {
+        sortedIndicesByStep[t] = new Set();
+        continue;
+      }
+      const settled = new Set();
+      // Contiguous settled suffix (Bubble Sort / Insertion Sort)
+      for (let i = n - 1; i >= 0; i--) {
+        if (settledFromStep[i] <= t) {
+          settled.add(i);
+        } else {
+          break;
+        }
+      }
+      // Contiguous settled prefix (Selection Sort)
+      for (let i = 0; i < n; i++) {
+        if (settledFromStep[i] <= t) {
+          settled.add(i);
+        } else {
+          break;
+        }
+      }
+      sortedIndicesByStep[t] = settled;
+    }
+  }
+
+  return { idsByStep, sortedIndicesByStep };
+}
