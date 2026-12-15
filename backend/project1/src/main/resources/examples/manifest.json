@@ -72,6 +72,150 @@
     "stdin": ""
   },
   {
+    "id": "c-bubble-sort",
+    "name": "Sắp xếp nổi bọt (Bubble Sort)",
+    "category": "Sắp xếp",
+    "language": "c",
+    "file": "c/bubble_sort.c",
+    "stdin": ""
+  },
+  {
+    "id": "c-selection-sort",
+    "name": "Sắp xếp chọn (Selection Sort)",
+    "category": "Sắp xếp",
+    "language": "c",
+    "file": "c/selection_sort.c",
+    "stdin": ""
+  },
+  {
+    "id": "c-insertion-sort",
+    "name": "Sắp xếp chèn (Insertion Sort)",
+    "category": "Sắp xếp",
+    "language": "c",
+    "file": "c/insertion_sort.c",
+    "stdin": ""
+  },
+  {
+    "id": "c-quick-sort",
+    "name": "Sắp xếp nhanh (Quick Sort)",
+    "category": "Sắp xếp",
+    "language": "c",
+    "file": "c/quick_sort.c",
+    "stdin": ""
+  },
+  {
+    "id": "c-binary-search",
+    "name": "Tìm kiếm nhị phân (Binary Search)",
+    "category": "Tìm kiếm",
+    "language": "c",
+    "file": "c/binary_search.c",
+    "stdin": ""
+  },
+  {
+    "id": "c-factorial",
+    "name": "Giai thừa đệ quy (Factorial)",
+    "category": "Đệ quy",
+    "language": "c",
+    "file": "c/factorial.c",
+    "stdin": ""
+  },
+  {
+    "id": "c-fibonacci-rec",
+    "name": "Fibonacci đệ quy",
+    "category": "Đệ quy",
+    "language": "c",
+    "file": "c/fibonacci_rec.c",
+    "stdin": ""
+  },
+  {
+    "id": "c-lcs-dp",
+    "name": "Dãy con chung dài nhất (LCS - DP)",
+    "category": "Quy hoạch động",
+    "language": "c",
+    "file": "c/lcs_dp.c",
+    "stdin": ""
+  },
+  {
+    "id": "c-n-queens",
+    "name": "Bài toán N quân hậu (N-Queens)",
+    "category": "Quay lui",
+    "language": "c",
+    "file": "c/n_queens.c",
+    "stdin": ""
+  },
+  {
+    "id": "cpp-bubble-sort",
+    "name": "Sắp xếp nổi bọt (Bubble Sort)",
+    "category": "Sắp xếp",
+    "language": "cpp",
+    "file": "cpp/bubble_sort.cpp",
+    "stdin": ""
+  },
+  {
+    "id": "cpp-selection-sort",
+    "name": "Sắp xếp chọn (Selection Sort)",
+    "category": "Sắp xếp",
+    "language": "cpp",
+    "file": "cpp/selection_sort.cpp",
+    "stdin": ""
+  },
+  {
+    "id": "cpp-insertion-sort",
+    "name": "Sắp xếp chèn (Insertion Sort)",
+    "category": "Sắp xếp",
+    "language": "cpp",
+    "file": "cpp/insertion_sort.cpp",
+    "stdin": ""
+  },
+  {
+    "id": "cpp-quick-sort",
+    "name": "Sắp xếp nhanh (Quick Sort)",
+    "category": "Sắp xếp",
+    "language": "cpp",
+    "file": "cpp/quick_sort.cpp",
+    "stdin": ""
+  },
+  {
+    "id": "cpp-binary-search",
+    "name": "Tìm kiếm nhị phân (Binary Search)",
+    "category": "Tìm kiếm",
+    "language": "cpp",
+    "file": "cpp/binary_search.cpp",
+    "stdin": ""
+  },
+  {
+    "id": "cpp-factorial",
+    "name": "Giai thừa đệ quy (Factorial)",
+    "category": "Đệ quy",
+    "language": "cpp",
+    "file": "cpp/factorial.cpp",
+    "stdin": ""
+  },
+  {
+    "id": "cpp-fibonacci-rec",
+    "name": "Fibonacci đệ quy",
+    "category": "Đệ quy",
+    "language": "cpp",
+    "file": "cpp/fibonacci_rec.cpp",
+    "stdin": ""
+  },
+  {
+    "id": "cpp-lcs-dp",
+    "name": "Dãy con chung dài nhất (LCS - DP)",
+    "category": "Quy hoạch động",
+    "language": "cpp",
+    "file": "cpp/lcs_dp.cpp",
+    "stdin": ""
+  },
+  {
+    "id": "cpp-n-queens",
+    "name": "Bài toán N quân hậu (N-Queens)",
+    "category": "Quay lui",
+    "language": "cpp",
+    "file": "cpp/n_queens.cpp",
+    "stdin": ""
+  },
+  {
     "id": "py-bubble-sort",
     "name": "Sắp xếp nổi bọt (Bubble Sort)",
     "category": "Sắp xếp",
