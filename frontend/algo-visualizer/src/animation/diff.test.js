@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildArrayTimeline,
+  buildRecursionTree,
   detectSourceReadsAndComparisons,
   diffArray,
+  diffArray2D,
   evaluateIndexExpr,
   extractPointersAndRange,
 } from './diff';
@@ -124,5 +126,81 @@ describe('diffArray', () => {
     expect(sortedIndicesByStep[2].has(0)).toBe(true);
     expect(sortedIndicesByStep[2].has(1)).toBe(true);
     expect(sortedIndicesByStep[2].has(2)).toBe(true);
+  });
+
+  it('detects 2D array writes and DP dependency read cells from source line', () => {
+    const make2D = (grid) => ({
+      type: 'array2d',
+      elements: grid.map((row) => ({ type: 'array', elements: intArr(row) })),
+    });
+    const prev = make2D([
+      [0, 0, 0],
+      [0, 1, 1],
+      [0, 1, 1],
+    ]);
+    const curr = make2D([
+      [0, 0, 0],
+      [0, 1, 1],
+      [0, 1, 2],
+    ]);
+    const locals = { i: { type: 'int', value: 2 }, j: { type: 'int', value: 2 } };
+    const line = 'dp[i][j] = dp[i - 1][j - 1] + 1;';
+
+    const d = diffArray2D(prev, curr, { sourceLine: line, arrayName: 'dp', locals });
+    expect(d.writes).toEqual([{ row: 2, col: 2, oldValue: 1, newValue: 2 }]);
+    expect(d.reads).toEqual([{ row: 1, col: 1 }]);
+    expect(d.targetCell).toEqual({ row: 2, col: 2 });
+  });
+
+  it('builds recursion tree with parent-child edges and return values', () => {
+    const steps = [
+      {
+        line: 1,
+        event: 'call',
+        callId: 1,
+        parentCallId: null,
+        stack: [{ function: 'main', line: 1, callId: 1, locals: {} }],
+      },
+      {
+        line: 2,
+        event: 'call',
+        callId: 2,
+        parentCallId: 1,
+        stack: [
+          { function: 'main', line: 1, callId: 1, locals: {} },
+          { function: 'fib', line: 2, callId: 2, locals: { n: { type: 'int', value: 2 } } },
+        ],
+      },
+      {
+        line: 2,
+        event: 'call',
+        callId: 3,
+        parentCallId: 2,
+        stack: [
+          { function: 'main', line: 1, callId: 1, locals: {} },
+          { function: 'fib', line: 2, callId: 2, locals: { n: { type: 'int', value: 2 } } },
+          { function: 'fib', line: 2, callId: 3, locals: { n: { type: 'int', value: 1 } } },
+        ],
+      },
+      {
+        line: 3,
+        event: 'return',
+        callId: 3,
+        parentCallId: 2,
+        returnValue: { type: 'int', value: 1 },
+        stack: [
+          { function: 'main', line: 1, callId: 1, locals: {} },
+          { function: 'fib', line: 2, callId: 2, locals: { n: { type: 'int', value: 2 } } },
+          { function: 'fib', line: 3, callId: 3, locals: { n: { type: 'int', value: 1 } } },
+        ],
+      },
+    ];
+
+    const tree = buildRecursionTree(steps, 3);
+    expect(tree.nodes.size).toBe(3);
+    expect(tree.roots).toHaveLength(1);
+    expect(tree.nodes.get(2).children).toHaveLength(1);
+    expect(tree.nodes.get(3).returned).toBe(true);
+    expect(tree.nodes.get(3).returnValue).toBe('1');
   });
 });

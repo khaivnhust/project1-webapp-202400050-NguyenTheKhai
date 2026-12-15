@@ -444,3 +444,169 @@ export function buildArrayTimeline(steps, arrayName) {
 
   return { idsByStep, sortedIndicesByStep };
 }
+
+/**
+ * Diffs two 2D array snapshots and extracts cell reads from the current source line
+ * (e.g., `dp[i][j] = dp[i - 1][j - 1] + 1`).
+ */
+export function diffArray2D(prevVal, currVal, options = {}) {
+  const currRows = currVal?.type === 'array2d' && Array.isArray(currVal.elements) ? currVal.elements : [];
+  const prevRows = prevVal?.type === 'array2d' && Array.isArray(prevVal.elements) ? prevVal.elements : [];
+
+  const writes = [];
+  for (let r = 0; r < currRows.length; r++) {
+    const cCells = currRows[r]?.elements || [];
+    const pCells = prevRows[r]?.elements || [];
+    for (let c = 0; c < cCells.length; c++) {
+      if (prevRows.length > 0 && scalarKey(pCells[c]) !== scalarKey(cCells[c])) {
+        writes.push({
+          row: r,
+          col: c,
+          oldValue: pCells[c]?.value,
+          newValue: cCells[c]?.value,
+        });
+      }
+    }
+  }
+
+  const reads = [];
+  const seenReads = new Set();
+  let targetCell = writes.length > 0 ? { row: writes[0].row, col: writes[0].col } : null;
+
+  if (options.sourceLine && options.arrayName && currRows.length > 0) {
+    const escaped = options.arrayName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const line = options.sourceLine;
+
+    // Detect LHS write target if present: dp[r][c] = ...
+    const assignMatch = line.match(
+      new RegExp(`\\b${escaped}\\s*\\[([^\\]]+)\\]\\s*\\[([^\\]]+)\\]\\s*=[^=]`)
+    );
+    let lhsKey = null;
+    if (assignMatch) {
+      const lr = evaluateIndexExpr(assignMatch[1], options.locals);
+      const lc = evaluateIndexExpr(assignMatch[2], options.locals);
+      if (lr !== null && lc !== null && lr >= 0 && lr < currRows.length) {
+        const cols = currRows[lr]?.elements?.length || 0;
+        if (lc >= 0 && lc < cols) {
+          lhsKey = `${lr},${lc}`;
+          if (!targetCell) {
+            targetCell = { row: lr, col: lc };
+          }
+        }
+      }
+    }
+
+    const accessRegex = new RegExp(`\\b${escaped}\\s*\\[([^\\]]+)\\]\\s*\\[([^\\]]+)\\]`, 'g');
+    let match;
+    while ((match = accessRegex.exec(line)) !== null) {
+      const rr = evaluateIndexExpr(match[1], options.locals);
+      const cc = evaluateIndexExpr(match[2], options.locals);
+      if (rr !== null && cc !== null && rr >= 0 && rr < currRows.length) {
+        const cols = currRows[rr]?.elements?.length || 0;
+        if (cc >= 0 && cc < cols) {
+          const key = `${rr},${cc}`;
+          if (key !== lhsKey && !seenReads.has(key)) {
+            seenReads.add(key);
+            reads.push({ row: rr, col: cc });
+          }
+        }
+      }
+    }
+  }
+
+  return { writes, reads, targetCell };
+}
+
+function summarizeCallArgs(locals = {}) {
+  const parts = [];
+  for (const [k, v] of Object.entries(locals)) {
+    if (!v) continue;
+    if (v.type === 'int' || v.type === 'double' || v.type === 'bool' || v.type === 'char') {
+      parts.push(`${k}=${v.value}`);
+    } else if (v.type === 'string') {
+      const s = String(v.value ?? '');
+      parts.push(`${k}="${s.length > 8 ? `${s.slice(0, 8)}…` : s}"`);
+    }
+    if (parts.length >= 2) break;
+  }
+  return parts.join(', ');
+}
+
+function formatReturnValue(v) {
+  if (!v) return null;
+  if (v.type === 'null') return 'null';
+  if (v.type === 'bool') return v.value ? 'true' : 'false';
+  if (v.type === 'int' || v.type === 'double') return String(v.value);
+  if (v.type === 'string') return `"${v.value}"`;
+  if (v.type === 'char') return `'${v.value}'`;
+  if (v.type === 'ref') return `#${v.id}`;
+  return null;
+}
+
+/**
+ * Builds the recursion/call tree up to `stepIndex` using callId and parentCallId.
+ */
+export function buildRecursionTree(steps, stepIndex) {
+  if (!Array.isArray(steps) || steps.length === 0 || stepIndex < 0) {
+    return { roots: [], nodes: new Map(), activeCallId: null, activeStackIds: new Set() };
+  }
+
+  const limit = Math.min(stepIndex, steps.length - 1);
+  const nodes = new Map();
+  const roots = [];
+
+  for (let t = 0; t <= limit; t++) {
+    const step = steps[t];
+    const stack = step?.stack || [];
+    const top = stack.length > 0 ? stack[stack.length - 1] : null;
+    const cid = step.callId ?? top?.callId ?? null;
+    const pid =
+      step.parentCallId ??
+      (stack.length >= 2 ? stack[stack.length - 2]?.callId ?? null : null);
+
+    if (cid !== null && !nodes.has(cid)) {
+      const fnName = top?.function || 'fn';
+      const argsSummary = summarizeCallArgs(top?.locals);
+      const node = {
+        id: cid,
+        parentId: pid,
+        function: fnName,
+        label: argsSummary ? `${fnName}(${argsSummary})` : `${fnName}()`,
+        children: [],
+        returned: false,
+        returnValue: null,
+        bornAtStep: t,
+      };
+      nodes.set(cid, node);
+      if (pid !== null && nodes.has(pid)) {
+        nodes.get(pid).children.push(node);
+      } else {
+        roots.push(node);
+      }
+    }
+
+    if (step.event === 'return' && cid !== null && nodes.has(cid)) {
+      const node = nodes.get(cid);
+      node.returned = true;
+      const formatted = formatReturnValue(step.returnValue);
+      if (formatted !== null) {
+        node.returnValue = formatted;
+      }
+    }
+  }
+
+  const currentStep = steps[limit];
+  const currentStack = currentStep?.stack || [];
+  const activeStackIds = new Set();
+  for (const f of currentStack) {
+    if (f?.callId !== undefined && f?.callId !== null) {
+      activeStackIds.add(f.callId);
+    }
+  }
+  const activeCallId =
+    currentStep?.callId ??
+    (currentStack.length > 0 ? currentStack[currentStack.length - 1]?.callId ?? null : null);
+
+  return { roots, nodes, activeCallId, activeStackIds };
+}
+
