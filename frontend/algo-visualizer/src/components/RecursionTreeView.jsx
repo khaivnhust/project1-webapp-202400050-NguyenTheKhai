@@ -79,13 +79,16 @@ export default function RecursionTreeView({
   animationsEnabled = true,
 }) {
   const tree = useMemo(() => buildRecursionTree(steps, stepIndex), [steps, stepIndex]);
+  const layout = useMemo(
+    () => (tree.nodes.size > 1 ? computeLayout(tree.roots) : null),
+    [tree]
+  );
 
   // Only show recursion tree when there is more than 1 function call node
-  if (tree.nodes.size <= 1) {
+  if (!layout || tree.nodes.size <= 1) {
     return null;
   }
 
-  const layout = useMemo(() => computeLayout(tree.roots), [tree]);
   const duration = animationsEnabled ? Math.min(0.4, Math.max(0.08, 0.28 / speed)) : 0;
 
   return (

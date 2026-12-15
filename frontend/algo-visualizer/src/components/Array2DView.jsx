@@ -47,6 +47,11 @@ export default function Array2DView({
     [prevValue, value, sourceLine, name, locals]
   );
 
+  const { rowChars, colChars } = useMemo(
+    () => findStringHeaders(locals, numRows, numCols),
+    [locals, numRows, numCols]
+  );
+
   if (numRows === 0 || numCols === 0) {
     return (
       <Typography variant="caption" sx={{ fontFamily: 'monospace', color: 'text.secondary' }}>
@@ -54,11 +59,6 @@ export default function Array2DView({
       </Typography>
     );
   }
-
-  const { rowChars, colChars } = useMemo(
-    () => findStringHeaders(locals, numRows, numCols),
-    [locals, numRows, numCols]
-  );
 
   const isBoard = /board|queen|chess/i.test(name);
   const writeSet = new Set(diff.writes.map((w) => `${w.row},${w.col}`));
