@@ -121,6 +121,22 @@ class PythonTracerTest {
     }
 
     @Test
+    void indexOutOfRangeReportsRuntimeErrorAndLine() {
+        String code = """
+                arr = [1, 2, 3]
+                val = arr[10]
+                print(val)
+                """;
+
+        TraceResult result = tracer.trace(code, "");
+
+        assertThat(result.error()).isNotNull();
+        assertThat(result.error().type()).isEqualTo("runtime");
+        assertThat(result.error().line()).isEqualTo(2);
+        assertThat(result.error().message()).contains("IndexError");
+    }
+
+    @Test
     void infiniteLoopTruncatesCleanly() {
         String code = """
                 x = 0

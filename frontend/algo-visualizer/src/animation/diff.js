@@ -680,4 +680,45 @@ export function classifyHeapStructure(heap = {}) {
   return null;
 }
 
+function stepDataSignature(step) {
+  const stackLocals = (step?.stack || []).map((f) => ({
+    fn: f.function,
+    locals: f.locals || {},
+  }));
+  return JSON.stringify({
+    stackLocals,
+    heap: step?.heap || null,
+    stdout: step?.stdout || '',
+  });
+}
+
+/**
+ * Filters trace steps to keep only data-changing or key control-flow steps
+ * (first, last, call, return, exception, or steps where locals/heap/stdout changed).
+ */
+export function filterImportantSteps(steps = []) {
+  if (!Array.isArray(steps) || steps.length <= 2) {
+    return steps;
+  }
+
+  const kept = [];
+  let prevSig = null;
+
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    const sig = stepDataSignature(step);
+    const isBoundary = i === 0 || i === steps.length - 1;
+    const isKeyEvent =
+      step.event === 'call' || step.event === 'return' || step.event === 'exception';
+
+    if (isBoundary || isKeyEvent || sig !== prevSig) {
+      kept.push(step);
+      prevSig = sig;
+    }
+  }
+
+  return kept;
+}
+
+
 

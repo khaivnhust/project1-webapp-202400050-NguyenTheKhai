@@ -33,12 +33,15 @@ const SPEEDS = [0.25, 0.5, 1, 2, 4];
 export default function PlaybackControls({
   stepIndex,
   totalSteps,
+  rawTotalSteps = 0,
   currentEvent,
   isPlaying,
   speed,
   onSpeedChange,
   animationsEnabled,
   onToggleAnimations,
+  importantOnly,
+  onToggleImportantOnly,
   onFirst,
   onPrev,
   onTogglePlay,
@@ -64,8 +67,8 @@ export default function PlaybackControls({
       }}
     >
       <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={1.5}
+        direction={{ xs: 'column', md: 'row' }}
+        spacing={1.25}
         alignItems="center"
       >
         <Stack direction="row" spacing={0.5} alignItems="center">
@@ -142,6 +145,11 @@ export default function PlaybackControls({
           <Typography
             variant="body2"
             sx={{ fontWeight: 600, minWidth: 100, textAlign: 'center' }}
+            title={
+              importantOnly && rawTotalSteps > totalSteps
+                ? `Đã lọc còn ${totalSteps}/${rawTotalSteps} bước`
+                : undefined
+            }
           >
             {disabled ? 'Bước 0 / 0' : `Bước ${stepIndex + 1} / ${totalSteps}`}
           </Typography>
@@ -160,17 +168,41 @@ export default function PlaybackControls({
             </Select>
           </FormControl>
 
-          <FormControlLabel
-            sx={{ m: 0 }}
-            control={
-              <Switch
-                size="small"
-                checked={animationsEnabled}
-                onChange={(e) => onToggleAnimations(e.target.checked)}
-              />
-            }
-            label={<Typography variant="caption" sx={{ fontWeight: 600 }}>Hiệu ứng</Typography>}
-          />
+          <Tooltip title="Bỏ qua các bước không thay đổi dữ liệu biến hoặc đầu ra">
+            <FormControlLabel
+              sx={{ m: 0 }}
+              control={
+                <Switch
+                  size="small"
+                  checked={importantOnly}
+                  onChange={(e) => onToggleImportantOnly(e.target.checked)}
+                />
+              }
+              label={
+                <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                  Bước chính
+                </Typography>
+              }
+            />
+          </Tooltip>
+
+          <Tooltip title="Bật hoặc tắt chuyển động trực quan">
+            <FormControlLabel
+              sx={{ m: 0 }}
+              control={
+                <Switch
+                  size="small"
+                  checked={animationsEnabled}
+                  onChange={(e) => onToggleAnimations(e.target.checked)}
+                />
+              }
+              label={
+                <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                  Hiệu ứng
+                </Typography>
+              }
+            />
+          </Tooltip>
         </Stack>
       </Stack>
     </Paper>

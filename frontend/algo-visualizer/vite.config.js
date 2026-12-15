@@ -13,6 +13,20 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('@mui') || id.includes('@emotion')) return 'mui';
+          if (id.includes('framer-motion') || id.includes('motion-dom')) return 'motion';
+          if (id.includes('d3-')) return 'd3';
+          if (id.includes('monaco')) return 'monaco';
+          return 'vendor';
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
   },

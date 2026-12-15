@@ -139,6 +139,26 @@ class JavaTracerTest {
     }
 
     @Test
+    void outOfBoundsReportsRuntimeErrorAndLine() {
+        String code = """
+                public class Main {
+                    public static void main(String[] args) {
+                        int[] arr = {1, 2, 3};
+                        int v = arr[5];
+                        System.out.println(v);
+                    }
+                }
+                """;
+
+        TraceResult result = tracer.trace(code, "");
+
+        assertThat(result.error()).isNotNull();
+        assertThat(result.error().type()).isEqualTo("runtime");
+        assertThat(result.error().line()).isEqualTo(4);
+        assertThat(result.error().message()).contains("ArrayIndexOutOfBoundsException");
+    }
+
+    @Test
     void infiniteLoopStopsWithTruncatedOrTimeout() {
         String code = """
                 public class Main {
