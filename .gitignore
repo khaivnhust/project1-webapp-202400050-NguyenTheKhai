@@ -1,43 +1,33 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# Dependencies
+node_modules/
+frontend/algo-visualizer/node_modules/
 
-# dependencies
-./frontend/sum-two-number/node_modules/*
+# Build outputs
+backend/project1/target/
+frontend/algo-visualizer/dist/
+frontend/algo-visualizer/.vite/
 
+# Maven wrapper jar must stay tracked
+!backend/project1/.mvn/wrapper/maven-wrapper.jar
 
-
-
-# misc
+# Misc
 .DS_Store
+.env
 .env.local
 .env.development.local
-.env.development
 .env.test.local
 .env.production.local
-.env.production
-.env
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-.history/
+# IDEs & editors
+.idea/
 .vscode/
-./frontend/sum-two-number/package-lock.json
-/.idea/
-/.ssh/
-*.bat
-
-
-
-
-HELP.md
-./backend/project1/target/
-!.mvn/wrapper/maven-wrapper.jar
-./backend/project1/*.yml
-./backend/project1/.idea/
-**/node_modules/
-./backend/project1/.idea/lms.iml
-./backend/project1/.idea/misc.xml
-./backend/project1/.idea/vcs.xml
-./backend/project1/.idea/modules.xml
-./frontend/sum-two-number/node_modules/*
+.history/
 .VSCodeCounter
+*.iml
+*.bat
+HELP.md
+backend/project1/*.yml
+backend/project1/.idea/
