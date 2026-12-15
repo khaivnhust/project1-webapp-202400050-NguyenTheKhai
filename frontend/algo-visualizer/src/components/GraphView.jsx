@@ -7,7 +7,8 @@ import {
   forceManyBody,
   forceSimulation,
 } from 'd3-force';
-import { Box, Chip, Stack, Typography } from '@mui/material';
+import { Box, Chip, Stack, useTheme } from '@mui/material';
+import { MONO_FONT } from '../theme';
 
 function parseAdjacencyMatrix(val) {
   const rows = val?.elements || [];
@@ -42,7 +43,6 @@ function computeForceLayout(n, edges, width, height) {
   const cy = height / 2;
   const radius = Math.min(width, height) * 0.34;
 
-  // Seed deterministically on a circle so layout never jitters across renders
   const nodes = Array.from({ length: n }, (_, i) => {
     const angle = (2 * Math.PI * i) / Math.max(1, n) - Math.PI / 2;
     return {
@@ -55,17 +55,17 @@ function computeForceLayout(n, edges, width, height) {
   const links = edges.map((e) => ({ source: e.source, target: e.target }));
 
   const sim = forceSimulation(nodes)
-    .force('link', forceLink(links).id((d) => d.id).distance(92).strength(0.7))
-    .force('charge', forceManyBody().strength(-260))
+    .force('link', forceLink(links).id((d) => d.id).distance(96).strength(0.7))
+    .force('charge', forceManyBody().strength(-270))
     .force('center', forceCenter(cx, cy))
-    .force('collide', forceCollide(30))
+    .force('collide', forceCollide(32))
     .stop();
 
   for (let i = 0; i < 140; i++) {
     sim.tick();
   }
 
-  const pad = 34;
+  const pad = 36;
   return nodes.map((node) => ({
     id: node.id,
     x: Math.max(pad, Math.min(width - pad, node.x)),
@@ -95,9 +95,12 @@ export default function GraphView({
   speed = 1,
   animationsEnabled = true,
 }) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+
   const parsed = useMemo(() => parseAdjacencyMatrix(value), [value]);
-  const width = 460;
-  const height = 270;
+  const width = 480;
+  const height = 276;
 
   const edgeSig = parsed.edges.map((e) => `${e.source}-${e.target}:${e.weight}`).join(',');
   const positions = useMemo(
@@ -125,9 +128,8 @@ export default function GraphView({
         : null;
 
   const duration = animationsEnabled ? Math.min(0.38, Math.max(0.08, 0.28 / speed)) : 0;
-  const nodeR = 20;
+  const nodeR = 21;
 
-  // Build parent spanning-tree edge set
   const parentEdges = new Set();
   if (parentArr?.elements) {
     for (let v = 0; v < parsed.n; v++) {
@@ -144,50 +146,65 @@ export default function GraphView({
   return (
     <Box>
       <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mb: 0.75 }}>
-        <Chip size="small" label={`${parsed.n} đỉnh, ${parsed.edges.length} cạnh`} variant="outlined" sx={{ height: 22 }} />
-        <Chip size="small" label="Đang xét (u)" sx={{ bgcolor: '#dbeafe', color: '#1d4ed8', height: 22, fontSize: '0.7rem' }} />
-        <Chip size="small" label="Đã thăm" sx={{ bgcolor: '#dcfce7', color: '#166534', height: 22, fontSize: '0.7rem' }} />
+        <Chip size="small" label={`${parsed.n} đỉnh · ${parsed.edges.length} cạnh`} variant="outlined" sx={{ height: 22 }} />
+        <Chip
+          size="small"
+          label="Đang xét (u)"
+          sx={{
+            bgcolor: isDark ? 'rgba(99, 102, 241, 0.25)' : '#e0e7ff',
+            color: isDark ? '#a5b4fc' : '#3730a3',
+            height: 22,
+            fontSize: '0.7rem',
+          }}
+        />
+        <Chip
+          size="small"
+          label="Đã thăm"
+          sx={{
+            bgcolor: isDark ? 'rgba(16, 185, 129, 0.22)' : '#dcfce7',
+            color: isDark ? '#6ee7b7' : '#166534',
+            height: 22,
+            fontSize: '0.7rem',
+          }}
+        />
         {parentArr && (
-          <Chip size="small" label="Cây duyệt (parent)" sx={{ bgcolor: '#d1fae5', color: '#065f46', height: 22, fontSize: '0.7rem' }} />
+          <Chip
+            size="small"
+            label="Cây duyệt (parent)"
+            sx={{
+              bgcolor: isDark ? 'rgba(5, 150, 105, 0.22)' : '#d1fae5',
+              color: isDark ? '#34d399' : '#065f46',
+              height: 22,
+              fontSize: '0.7rem',
+            }}
+          />
         )}
       </Stack>
 
-      <Box sx={{ overflowX: 'auto', bgcolor: '#f8fafc', borderRadius: 1.5, border: '1px solid #e2e8f0', p: 0.5 }}>
+      <Box
+        sx={{
+          overflowX: 'auto',
+          bgcolor: isDark ? 'rgba(15, 23, 42, 0.55)' : '#f8fafc',
+          borderRadius: 2,
+          border: '1px solid',
+          borderColor: 'divider',
+          p: 0.5,
+        }}
+      >
         <svg width={width} height={height} style={{ display: 'block', margin: '0 auto' }}>
           <defs>
-            <marker
-              id={`graph-arrow-base-${name}`}
-              markerWidth="7"
-              markerHeight="7"
-              refX="6"
-              refY="3.5"
-              orient="auto"
-            >
-              <polygon points="0 0, 7 3.5, 0 7" fill="#94a3b8" />
+            <marker id={`graph-arrow-base-${name}`} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+              <polygon points="0 0, 7 3.5, 0 7" fill={isDark ? '#64748b' : '#94a3b8'} />
             </marker>
-            <marker
-              id={`graph-arrow-tree-${name}`}
-              markerWidth="8"
-              markerHeight="8"
-              refX="7"
-              refY="4"
-              orient="auto"
-            >
-              <polygon points="0 0, 8 4, 0 8" fill="#059669" />
+            <marker id={`graph-arrow-tree-${name}`} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <polygon points="0 0, 8 4, 0 8" fill="#10b981" />
             </marker>
-            <marker
-              id={`graph-arrow-active-${name}`}
-              markerWidth="8"
-              markerHeight="8"
-              refX="7"
-              refY="4"
-              orient="auto"
-            >
+            <marker id={`graph-arrow-active-${name}`} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
               <polygon points="0 0, 8 4, 0 8" fill="#f59e0b" />
             </marker>
           </defs>
 
-          {/* Base graph edges */}
+          {/* Base edges */}
           {parsed.edges.map((e) => {
             const p1 = positions[e.source];
             const p2 = positions[e.target];
@@ -208,7 +225,7 @@ export default function GraphView({
             const ex = p2.x - (dx / dist) * (nodeR + (parsed.directed ? 4 : 0));
             const ey = p2.y - (dy / dist) * (nodeR + (parsed.directed ? 4 : 0));
 
-            let stroke = '#cbd5e1';
+            let stroke = isDark ? '#334155' : '#cbd5e1';
             let strokeWidth = 2;
             let marker = parsed.directed ? `url(#graph-arrow-base-${name})` : undefined;
 
@@ -217,7 +234,7 @@ export default function GraphView({
               strokeWidth = 3.5;
               marker = parsed.directed ? `url(#graph-arrow-active-${name})` : undefined;
             } else if (isTreeEdge) {
-              stroke = '#059669';
+              stroke = '#10b981';
               strokeWidth = 3.2;
               marker = undefined;
             }
@@ -241,8 +258,8 @@ export default function GraphView({
                     textAnchor="middle"
                     fontSize={10.5}
                     fontWeight={700}
-                    fontFamily="monospace"
-                    fill="#475569"
+                    fontFamily={MONO_FONT}
+                    fill={isDark ? '#cbd5e1' : '#475569'}
                   >
                     {e.weight}
                   </text>
@@ -251,7 +268,7 @@ export default function GraphView({
             );
           })}
 
-          {/* Directed parent tree arrows overlay */}
+          {/* Parent spanning tree arrows */}
           {parentArr?.elements &&
             Array.from({ length: parsed.n }).map((_, v) => {
               const p = getIntAt(parentArr, v);
@@ -276,7 +293,7 @@ export default function GraphView({
                   y1={sy}
                   x2={ex}
                   y2={ey}
-                  stroke="#059669"
+                  stroke="#10b981"
                   strokeWidth={3.2}
                   markerEnd={`url(#graph-arrow-tree-${name})`}
                 />
@@ -291,24 +308,24 @@ export default function GraphView({
             const isV = activeV === idx && !isU;
             const distVal = distArr ? getIntAt(distArr, idx) : null;
 
-            let fill = '#ffffff';
-            let stroke = '#64748b';
+            let fill = isDark ? '#1e293b' : '#ffffff';
+            let stroke = isDark ? '#64748b' : '#64748b';
             let strokeWidth = 2;
-            let textFill = '#0f172a';
+            let textFill = isDark ? '#f1f5f9' : '#0f172a';
 
             if (isU) {
-              fill = '#2563eb';
-              stroke = '#1e3a8a';
+              fill = '#4f46e5';
+              stroke = isDark ? '#a5b4fc' : '#312e81';
               strokeWidth = 3;
               textFill = '#ffffff';
             } else if (isV) {
-              fill = isVisited ? '#10b981' : '#fef3c7';
-              stroke = '#d97706';
+              fill = isVisited ? '#10b981' : isDark ? 'rgba(245, 158, 11, 0.25)' : '#fef3c7';
+              stroke = '#f59e0b';
               strokeWidth = 3;
-              textFill = isVisited ? '#ffffff' : '#92400e';
+              textFill = isVisited ? '#ffffff' : isDark ? '#fde68a' : '#92400e';
             } else if (isVisited) {
               fill = '#10b981';
-              stroke = '#047857';
+              stroke = isDark ? '#6ee7b7' : '#047857';
               strokeWidth = 2.2;
               textFill = '#ffffff';
             }
@@ -319,13 +336,13 @@ export default function GraphView({
                   <motion.circle
                     cx={pos.x}
                     cy={pos.y}
-                    r={nodeR + 5}
+                    r={nodeR + 6}
                     fill="none"
-                    stroke="#3b82f6"
+                    stroke="#6366f1"
                     strokeWidth={2}
                     strokeDasharray="3 2"
                     initial={false}
-                    animate={animationsEnabled ? { opacity: [0.35, 0.9, 0.35] } : { opacity: 0.7 }}
+                    animate={animationsEnabled ? { opacity: [0.35, 0.95, 0.35] } : { opacity: 0.7 }}
                     transition={{ duration: 1.2, repeat: Infinity }}
                   />
                 )}
@@ -344,7 +361,7 @@ export default function GraphView({
                   textAnchor="middle"
                   fontSize={13.5}
                   fontWeight={700}
-                  fontFamily="monospace"
+                  fontFamily={MONO_FONT}
                   fill={textFill}
                 >
                   {idx}
@@ -352,23 +369,23 @@ export default function GraphView({
                 {distVal !== null && distVal >= 0 && distVal < 1_000_000 && (
                   <g>
                     <rect
-                      x={pos.x - 16}
-                      y={pos.y + nodeR + 2}
-                      width={32}
-                      height={15}
-                      rx={7}
-                      fill="#e0f2fe"
-                      stroke="#7dd3fc"
-                      strokeWidth={0.8}
+                      x={pos.x - 17}
+                      y={pos.y + nodeR + 3}
+                      width={34}
+                      height={16}
+                      rx={8}
+                      fill={isDark ? '#1e3a5f' : '#e0f2fe'}
+                      stroke={isDark ? '#38bdf8' : '#7dd3fc'}
+                      strokeWidth={0.9}
                     />
                     <text
                       x={pos.x}
-                      y={pos.y + nodeR + 13}
+                      y={pos.y + nodeR + 14}
                       textAnchor="middle"
                       fontSize={9.5}
                       fontWeight={700}
-                      fontFamily="monospace"
-                      fill="#0369a1"
+                      fontFamily={MONO_FONT}
+                      fill={isDark ? '#7dd3fc' : '#0369a1'}
                     >
                       d={distVal}
                     </text>
@@ -377,12 +394,12 @@ export default function GraphView({
                 {isU && (
                   <text
                     x={pos.x}
-                    y={pos.y - nodeR - 6}
+                    y={pos.y - nodeR - 7}
                     textAnchor="middle"
-                    fontSize={11}
+                    fontSize={11.5}
                     fontWeight={800}
-                    fontFamily="monospace"
-                    fill="#1d4ed8"
+                    fontFamily={MONO_FONT}
+                    fill={isDark ? '#a5b4fc' : '#4f46e5'}
                   >
                     u
                   </text>
@@ -390,12 +407,12 @@ export default function GraphView({
                 {isV && (
                   <text
                     x={pos.x}
-                    y={pos.y - nodeR - 6}
+                    y={pos.y - nodeR - 7}
                     textAnchor="middle"
-                    fontSize={11}
+                    fontSize={11.5}
                     fontWeight={800}
-                    fontFamily="monospace"
-                    fill="#d97706"
+                    fontFamily={MONO_FONT}
+                    fill="#f59e0b"
                   >
                     v
                   </text>

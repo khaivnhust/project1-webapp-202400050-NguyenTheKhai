@@ -94,6 +94,12 @@ export function usePlayback(totalSteps) {
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         goNext();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        goFirst();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        goLast();
       } else if (e.key === ' ') {
         e.preventDefault();
         togglePlay();
@@ -101,7 +107,7 @@ export function usePlayback(totalSteps) {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [totalSteps, goPrev, goNext, togglePlay]);
+  }, [totalSteps, goPrev, goNext, goFirst, goLast, togglePlay]);
 
   return {
     stepIndex,

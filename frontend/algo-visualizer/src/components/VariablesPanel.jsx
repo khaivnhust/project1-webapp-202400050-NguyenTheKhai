@@ -9,12 +9,15 @@ import {
   Select,
   Stack,
   Typography,
+  useTheme,
 } from '@mui/material';
+import DataObjectIcon from '@mui/icons-material/DataObject';
 import ArrayView from './ArrayView.jsx';
 import Array2DView from './Array2DView.jsx';
 import GraphView from './GraphView.jsx';
 import StackQueueView from './StackQueueView.jsx';
 import { buildArrayTimeline, isAdjacencyMatrix } from '../animation/diff';
+import { MONO_FONT } from '../theme';
 
 function formatScalar(val) {
   if (!val || val.type === 'null') return 'null';
@@ -49,15 +52,14 @@ function findVarInStep(step, name, expectedType) {
   return null;
 }
 
-function mergeStackStructures(stack = []) {
-  // Merge shared arrays/matrices from outer frames (e.g., main's adj/visited/parent during recursive DFS)
+function mergeStackStructures(stack = [], upToIndex = null) {
+  const limit = upToIndex !== null ? Math.min(upToIndex, stack.length - 1) : stack.length - 1;
   const merged = {};
-  for (let i = 0; i < stack.length; i++) {
+  for (let i = 0; i <= limit; i++) {
     const frameLocals = stack[i]?.locals || {};
     for (const [k, v] of Object.entries(frameLocals)) {
       if (!v) continue;
-      if (i === stack.length - 1) {
-        // Don't overwrite outer array/array2d with decayed C pointer string of same name
+      if (i === limit) {
         if (
           v.type === 'string' &&
           merged[k] &&
@@ -94,13 +96,23 @@ export default function VariablesPanel({
   sourceLine = '',
   speed = 1,
   animationsEnabled = true,
+  inspectedFrameIndex = null,
+  onClearInspect,
 }) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
   const [viewModes, setViewModes] = useState({});
 
   const stack = currentStep?.stack || [];
-  const topFrame = stack.length > 0 ? stack[stack.length - 1] : null;
+  const activeIdx =
+    inspectedFrameIndex !== null && inspectedFrameIndex < stack.length
+      ? inspectedFrameIndex
+      : stack.length - 1;
+  const isInspectingOuter =
+    inspectedFrameIndex !== null && inspectedFrameIndex < stack.length - 1;
+  const topFrame = activeIdx >= 0 ? stack[activeIdx] : null;
   const topLocals = topFrame?.locals || {};
-  const contextLocals = useMemo(() => mergeStackStructures(stack), [stack]);
+  const contextLocals = useMemo(() => mergeStackStructures(stack, activeIdx), [stack, activeIdx]);
 
   const prevStack = prevStep?.stack || [];
   const prevTopFrame =
@@ -112,7 +124,6 @@ export default function VariablesPanel({
   const topEntries = Object.entries(topLocals);
   const scalars = topEntries.filter(([, v]) => v?.type !== 'array' && v?.type !== 'array2d');
 
-  // Show arrays & 2D arrays from contextLocals so shared structures stay visible during recursion
   const contextEntries = Object.entries(contextLocals);
   const arrays = contextEntries.filter(([, v]) => v?.type === 'array');
   const arrays2d = contextEntries.filter(([, v]) => v?.type === 'array2d');
@@ -132,18 +143,33 @@ export default function VariablesPanel({
 
   return (
     <Paper variant="outlined" sx={{ p: 1.5 }}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-          Biến cục bộ &amp; Trực quan hóa dữ liệu
-        </Typography>
-        {topFrame && (
-          <Chip
-            size="small"
-            label={`Hàm: ${topFrame.function}()`}
-            color="primary"
-            variant="outlined"
-          />
-        )}
+      <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1} sx={{ mb: 1.25 }}>
+        <Stack direction="row" spacing={1} alignItems="center">
+          <DataObjectIcon sx={{ fontSize: 18, color: 'primary.main' }} />
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            Biến cục bộ &amp; Trực quan hóa dữ liệu
+          </Typography>
+        </Stack>
+        <Stack direction="row" spacing={0.75} alignItems="center">
+          {isInspectingOuter && onClearInspect && (
+            <Chip
+              size="small"
+              color="warning"
+              label="Quay lại khung hiện tại"
+              onClick={onClearInspect}
+              sx={{ height: 22, fontSize: '0.72rem', cursor: 'pointer' }}
+            />
+          )}
+          {topFrame && (
+            <Chip
+              size="small"
+              label={`Hàm: ${topFrame.function}()`}
+              color="primary"
+              variant="outlined"
+              sx={{ fontFamily: MONO_FONT, height: 22 }}
+            />
+          )}
+        </Stack>
       </Stack>
 
       {scalars.length === 0 && arrays.length === 0 && arrays2d.length === 0 ? (
@@ -160,34 +186,40 @@ export default function VariablesPanel({
                   <Box
                     key={name}
                     sx={{
-                      px: 1.25,
+                      px: 1.35,
                       py: 0.75,
-                      borderRadius: 1.5,
+                      borderRadius: 1.75,
                       border: '1px solid',
                       borderColor: changed ? 'warning.main' : 'divider',
-                      bgcolor: changed ? '#fffbeb' : '#f8fafc',
+                      bgcolor: changed
+                        ? isDark
+                          ? 'rgba(245, 158, 11, 0.16)'
+                          : '#fffbeb'
+                        : isDark
+                          ? 'rgba(30, 41, 59, 0.55)'
+                          : '#f8fafc',
                       transition: 'background-color 0.25s, border-color 0.25s',
                     }}
                   >
                     <Typography
                       component="span"
-                      sx={{ fontFamily: 'monospace', fontSize: '0.82rem', color: 'text.secondary' }}
+                      sx={{ fontFamily: MONO_FONT, fontSize: '0.82rem', color: 'text.secondary' }}
                     >
                       {name}
                     </Typography>
                     <Typography
                       component="span"
-                      sx={{ fontFamily: 'monospace', fontSize: '0.82rem', mx: 0.5, color: 'text.disabled' }}
+                      sx={{ fontFamily: MONO_FONT, fontSize: '0.82rem', mx: 0.5, color: 'text.disabled' }}
                     >
                       =
                     </Typography>
                     <Typography
                       component="span"
                       sx={{
-                        fontFamily: 'monospace',
+                        fontFamily: MONO_FONT,
                         fontSize: '0.88rem',
                         fontWeight: 700,
-                        color: changed ? 'warning.dark' : 'text.primary',
+                        color: changed ? 'warning.main' : 'text.primary',
                       }}
                     >
                       {formatScalar(val)}
@@ -210,16 +242,11 @@ export default function VariablesPanel({
 
             return (
               <Box key={name}>
-                <Stack
-                  direction="row"
-                  justifyContent="space-between"
-                  alignItems="center"
-                  sx={{ mb: 0.5 }}
-                >
+                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.5 }}>
                   <Stack direction="row" spacing={1} alignItems="center">
                     <Typography
                       variant="body2"
-                      sx={{ fontFamily: 'monospace', fontWeight: 700, color: 'primary.dark' }}
+                      sx={{ fontFamily: MONO_FONT, fontWeight: 700, color: 'primary.main' }}
                     >
                       {name}
                     </Typography>
@@ -296,16 +323,11 @@ export default function VariablesPanel({
 
             return (
               <Box key={name}>
-                <Stack
-                  direction="row"
-                  justifyContent="space-between"
-                  alignItems="center"
-                  sx={{ mb: 0.5 }}
-                >
+                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.5 }}>
                   <Stack direction="row" spacing={1} alignItems="center">
                     <Typography
                       variant="body2"
-                      sx={{ fontFamily: 'monospace', fontWeight: 700, color: 'primary.dark' }}
+                      sx={{ fontFamily: MONO_FONT, fontWeight: 700, color: 'primary.main' }}
                     >
                       {name}
                     </Typography>

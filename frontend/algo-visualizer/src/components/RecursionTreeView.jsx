@@ -1,9 +1,11 @@
 import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Box, Chip, Paper, Stack, Typography } from '@mui/material';
+import { Box, Chip, Paper, Stack, Typography, useTheme } from '@mui/material';
+import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import { buildRecursionTree } from '../animation/diff';
+import { MONO_FONT } from '../theme';
 
-const NODE_W = 112;
+const NODE_W = 118;
 const NODE_H = 38;
 const H_GAP = 16;
 const V_GAP = 54;
@@ -77,14 +79,17 @@ export default function RecursionTreeView({
   stepIndex = 0,
   speed = 1,
   animationsEnabled = true,
+  onSelectStep,
 }) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+
   const tree = useMemo(() => buildRecursionTree(steps, stepIndex), [steps, stepIndex]);
   const layout = useMemo(
     () => (tree.nodes.size > 1 ? computeLayout(tree.roots) : null),
     [tree]
   );
 
-  // Only show recursion tree when there is more than 1 function call node
   if (!layout || tree.nodes.size <= 1) {
     return null;
   }
@@ -93,37 +98,61 @@ export default function RecursionTreeView({
 
   return (
     <Paper variant="outlined" sx={{ p: 1.5 }}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-          Cây gọi hàm / Đệ quy
-        </Typography>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1} sx={{ mb: 1 }}>
+        <Stack direction="row" spacing={1} alignItems="center">
+          <AccountTreeOutlinedIcon sx={{ fontSize: 18, color: 'primary.main' }} />
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            Cây gọi hàm / Đệ quy
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+            (nhấp nút để nhảy tới bước gọi)
+          </Typography>
+        </Stack>
         <Stack direction="row" spacing={0.75} alignItems="center">
-          <Chip size="small" label={`${tree.nodes.size} lời gọi`} variant="outlined" />
+          <Chip size="small" label={`${tree.nodes.size} lời gọi`} variant="outlined" sx={{ height: 22, fontFamily: MONO_FONT }} />
           <Chip
             size="small"
             label="Đang chạy"
-            sx={{ bgcolor: '#dbeafe', color: '#1d4ed8', fontSize: '0.7rem', height: 20 }}
+            sx={{
+              bgcolor: isDark ? 'rgba(99, 102, 241, 0.28)' : '#e0e7ff',
+              color: isDark ? '#a5b4fc' : '#3730a3',
+              fontSize: '0.7rem',
+              height: 22,
+            }}
           />
           <Chip
             size="small"
             label="Đã trả về"
-            sx={{ bgcolor: '#dcfce7', color: '#166534', fontSize: '0.7rem', height: 20 }}
+            sx={{
+              bgcolor: isDark ? 'rgba(16, 185, 129, 0.22)' : '#dcfce7',
+              color: isDark ? '#6ee7b7' : '#166534',
+              fontSize: '0.7rem',
+              height: 22,
+            }}
           />
         </Stack>
       </Stack>
 
-      <Box sx={{ overflowX: 'auto', maxHeight: 340, overflowY: 'auto', py: 0.5 }}>
-        <svg width={layout.width} height={layout.height} style={{ display: 'block' }}>
+      <Box
+        sx={{
+          overflowX: 'auto',
+          maxHeight: 340,
+          overflowY: 'auto',
+          py: 0.75,
+          px: 0.5,
+          borderRadius: 2,
+          bgcolor: isDark ? 'rgba(15, 23, 42, 0.55)' : '#f8fafc',
+          border: '1px solid',
+          borderColor: 'divider',
+        }}
+      >
+        <svg width={layout.width} height={layout.height} style={{ display: 'block', margin: '0 auto' }}>
           <defs>
-            <marker
-              id="rec-arrow"
-              markerWidth="7"
-              markerHeight="7"
-              refX="6"
-              refY="3.5"
-              orient="auto"
-            >
-              <polygon points="0 0, 7 3.5, 0 7" fill="#94a3b8" />
+            <marker id="rec-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+              <polygon points="0 0, 7 3.5, 0 7" fill={isDark ? '#64748b' : '#94a3b8'} />
+            </marker>
+            <marker id="rec-arrow-active" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+              <polygon points="0 0, 7 3.5, 0 7" fill="#6366f1" />
             </marker>
           </defs>
 
@@ -139,9 +168,9 @@ export default function RecursionTreeView({
                 transition={{ duration }}
                 d={`M ${edge.x1} ${edge.y1} C ${edge.x1} ${midY}, ${edge.x2} ${midY}, ${edge.x2} ${edge.y2}`}
                 fill="none"
-                stroke={isActiveEdge ? '#2563eb' : '#cbd5e1'}
-                strokeWidth={isActiveEdge ? 2.2 : 1.4}
-                markerEnd="url(#rec-arrow)"
+                stroke={isActiveEdge ? '#6366f1' : isDark ? '#334155' : '#cbd5e1'}
+                strokeWidth={isActiveEdge ? 2.4 : 1.5}
+                markerEnd={isActiveEdge ? 'url(#rec-arrow-active)' : 'url(#rec-arrow)'}
               />
             );
           })}
@@ -151,25 +180,25 @@ export default function RecursionTreeView({
             const inStack = tree.activeStackIds.has(node.id);
             const isReturned = node.returned && !isActive;
 
-            let fill = '#ffffff';
-            let stroke = '#94a3b8';
-            let strokeWidth = 1.4;
-            let textColor = '#0f172a';
+            let fill = isDark ? '#1e293b' : '#ffffff';
+            let stroke = isDark ? '#475569' : '#94a3b8';
+            let strokeWidth = 1.5;
+            let textColor = isDark ? '#f1f5f9' : '#0f172a';
 
             if (isActive) {
-              fill = '#2563eb';
-              stroke = '#1e40af';
+              fill = '#4f46e5';
+              stroke = isDark ? '#a5b4fc' : '#312e81';
               strokeWidth = 2.4;
               textColor = '#ffffff';
             } else if (inStack) {
-              fill = '#eff6ff';
-              stroke = '#3b82f6';
+              fill = isDark ? 'rgba(99, 102, 241, 0.22)' : '#eef2ff';
+              stroke = '#6366f1';
               strokeWidth = 1.8;
-              textColor = '#1e3a8a';
+              textColor = isDark ? '#c7d2fe' : '#312e81';
             } else if (isReturned) {
-              fill = '#f8fafc';
-              stroke = '#86efac';
-              textColor = '#475569';
+              fill = isDark ? 'rgba(16, 185, 129, 0.1)' : '#f8fafc';
+              stroke = isDark ? '#34d399' : '#86efac';
+              textColor = isDark ? '#cbd5e1' : '#475569';
             }
 
             const displayLabel =
@@ -179,16 +208,22 @@ export default function RecursionTreeView({
               <motion.g
                 key={`rec-node-${node.id}`}
                 initial={animationsEnabled ? { scale: 0.4, opacity: 0 } : false}
-                animate={{ scale: 1, opacity: isReturned ? 0.78 : 1 }}
+                animate={{ scale: 1, opacity: isReturned ? 0.82 : 1 }}
                 transition={{ duration }}
-                style={{ originX: `${x}px`, originY: `${y}px` }}
+                style={{
+                  originX: `${x}px`,
+                  originY: `${y}px`,
+                  cursor: onSelectStep ? 'pointer' : 'default',
+                }}
+                onClick={() => onSelectStep && onSelectStep(node.bornAtStep)}
               >
+                <title>{`${node.label} — nhấp để xem bước ${node.bornAtStep + 1}`}</title>
                 <rect
                   x={x - NODE_W / 2}
                   y={y - NODE_H / 2}
                   width={NODE_W}
                   height={NODE_H}
-                  rx={10}
+                  rx={11}
                   fill={fill}
                   stroke={stroke}
                   strokeWidth={strokeWidth}
@@ -199,7 +234,7 @@ export default function RecursionTreeView({
                   textAnchor="middle"
                   fontSize={11.5}
                   fontWeight={isActive ? 700 : 600}
-                  fontFamily="monospace"
+                  fontFamily={MONO_FONT}
                   fill={textColor}
                 >
                   {displayLabel}
@@ -207,12 +242,12 @@ export default function RecursionTreeView({
                 {node.returnValue !== null && (
                   <g>
                     <rect
-                      x={x - 24}
-                      y={y + NODE_H / 2 - 6}
-                      width={48}
-                      height={16}
-                      rx={8}
-                      fill="#16a34a"
+                      x={x - 25}
+                      y={y + NODE_H / 2 - 7}
+                      width={50}
+                      height={17}
+                      rx={8.5}
+                      fill="#10b981"
                     />
                     <text
                       x={x}
@@ -220,7 +255,7 @@ export default function RecursionTreeView({
                       textAnchor="middle"
                       fontSize={10}
                       fontWeight={700}
-                      fontFamily="monospace"
+                      fontFamily={MONO_FONT}
                       fill="#ffffff"
                     >
                       → {node.returnValue}

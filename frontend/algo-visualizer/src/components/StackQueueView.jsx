@@ -1,6 +1,7 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Box, Chip, Stack, Typography } from '@mui/material';
+import { Box, Chip, Stack, Typography, useTheme } from '@mui/material';
+import { MONO_FONT } from '../theme';
 
 function formatElem(el) {
   if (!el || el.type === 'null') return 'null';
@@ -20,6 +21,9 @@ export default function StackQueueView({
   speed = 1,
   animationsEnabled = true,
 }) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+
   const elements = value?.elements || [];
   const prevElements = prevValue?.elements || [];
   const duration = animationsEnabled ? Math.min(0.35, Math.max(0.08, 0.26 / speed)) : 0;
@@ -32,7 +36,13 @@ export default function StackQueueView({
         <Chip
           size="small"
           label={mode === 'stack' ? `Push (${formatElem(added)})` : `Enqueue (${formatElem(added)})`}
-          sx={{ bgcolor: '#dcfce7', color: '#166534', fontWeight: 700, height: 22 }}
+          sx={{
+            bgcolor: isDark ? 'rgba(16, 185, 129, 0.22)' : '#dcfce7',
+            color: isDark ? '#6ee7b7' : '#166534',
+            fontWeight: 700,
+            height: 22,
+            fontFamily: MONO_FONT,
+          }}
         />
       );
     } else if (elements.length < prevElements.length) {
@@ -41,7 +51,13 @@ export default function StackQueueView({
         <Chip
           size="small"
           label={mode === 'stack' ? `Pop (${formatElem(removed)})` : `Dequeue (${formatElem(removed)})`}
-          sx={{ bgcolor: '#fee2e2', color: '#b91c1c', fontWeight: 700, height: 22 }}
+          sx={{
+            bgcolor: isDark ? 'rgba(239, 68, 68, 0.22)' : '#fee2e2',
+            color: isDark ? '#fca5a5' : '#b91c1c',
+            fontWeight: 700,
+            height: 22,
+            fontFamily: MONO_FONT,
+          }}
         />
       );
     }
@@ -57,17 +73,18 @@ export default function StackQueueView({
             display: 'inline-flex',
             flexDirection: 'column',
             alignItems: 'center',
-            minWidth: 130,
-            p: 1,
-            borderLeft: '3px solid #64748b',
-            borderRight: '3px solid #64748b',
-            borderBottom: '3px solid #64748b',
-            borderBottomLeftRadius: 8,
-            borderBottomRightRadius: 8,
-            bgcolor: '#f8fafc',
+            minWidth: 140,
+            p: 1.25,
+            borderLeft: '3px solid',
+            borderRight: '3px solid',
+            borderBottom: '3px solid',
+            borderColor: isDark ? '#475569' : '#64748b',
+            borderBottomLeftRadius: 10,
+            borderBottomRightRadius: 10,
+            bgcolor: isDark ? 'rgba(15, 23, 42, 0.55)' : '#f8fafc',
           }}
         >
-          <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, fontWeight: 600 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, fontWeight: 700 }}>
             ↓ Đỉnh (Top)
           </Typography>
           {topDown.length === 0 ? (
@@ -75,7 +92,7 @@ export default function StackQueueView({
               (rỗng)
             </Typography>
           ) : (
-            <Stack spacing={0.5} sx={{ width: '100%' }}>
+            <Stack spacing={0.6} sx={{ width: '100%' }}>
               <AnimatePresence initial={false}>
                 {topDown.map((el, rIdx) => {
                   const origIdx = elements.length - 1 - rIdx;
@@ -92,16 +109,16 @@ export default function StackQueueView({
                       <Box
                         sx={{
                           px: 2,
-                          py: 0.6,
-                          borderRadius: 1,
+                          py: 0.65,
+                          borderRadius: 1.5,
                           textAlign: 'center',
-                          fontFamily: 'monospace',
+                          fontFamily: MONO_FONT,
                           fontWeight: 700,
                           fontSize: '0.88rem',
-                          bgcolor: isTop ? '#2563eb' : '#dbeafe',
-                          color: isTop ? '#ffffff' : '#1e3a8a',
+                          bgcolor: isTop ? '#4f46e5' : isDark ? '#1e293b' : '#e0e7ff',
+                          color: isTop ? '#ffffff' : isDark ? '#c7d2fe' : '#312e81',
                           border: '1px solid',
-                          borderColor: isTop ? '#1d4ed8' : '#93c5fd',
+                          borderColor: isTop ? '#6366f1' : isDark ? '#334155' : '#a5b4fc',
                         }}
                       >
                         {formatElem(el)}
@@ -117,12 +134,11 @@ export default function StackQueueView({
     );
   }
 
-  // Queue mode (horizontal FIFO channel)
   return (
     <Box>
       {opBadge && <Box sx={{ mb: 0.75 }}>{opBadge}</Box>}
       <Stack direction="row" spacing={1} alignItems="center" sx={{ overflowX: 'auto', py: 0.5 }}>
-        <Typography variant="caption" sx={{ fontWeight: 700, color: '#dc2626', whiteSpace: 'nowrap' }}>
+        <Typography variant="caption" sx={{ fontWeight: 700, color: 'error.main', whiteSpace: 'nowrap' }}>
           ← Ra (Đầu)
         </Typography>
 
@@ -131,13 +147,14 @@ export default function StackQueueView({
             display: 'flex',
             alignItems: 'center',
             gap: 0.75,
-            px: 1.25,
+            px: 1.5,
             py: 1,
-            minWidth: 160,
-            minHeight: 48,
-            borderTop: '3px solid #64748b',
-            borderBottom: '3px solid #64748b',
-            bgcolor: '#f8fafc',
+            minWidth: 165,
+            minHeight: 50,
+            borderTop: '3px solid',
+            borderBottom: '3px solid',
+            borderColor: isDark ? '#475569' : '#64748b',
+            bgcolor: isDark ? 'rgba(15, 23, 42, 0.55)' : '#f8fafc',
           }}
         >
           {elements.length === 0 ? (
@@ -162,16 +179,28 @@ export default function StackQueueView({
                       sx={{
                         px: 1.5,
                         py: 0.65,
-                        minWidth: 40,
+                        minWidth: 42,
                         borderRadius: 1.5,
                         textAlign: 'center',
-                        fontFamily: 'monospace',
+                        fontFamily: MONO_FONT,
                         fontWeight: 700,
                         fontSize: '0.88rem',
-                        bgcolor: isFront ? '#0d9488' : isRear ? '#3b82f6' : '#e0f2fe',
-                        color: isFront || isRear ? '#ffffff' : '#0c4a6e',
+                        bgcolor: isFront
+                          ? '#0d9488'
+                          : isRear
+                            ? '#4f46e5'
+                            : isDark
+                              ? '#1e293b'
+                              : '#e0f2fe',
+                        color: isFront || isRear ? '#ffffff' : isDark ? '#7dd3fc' : '#0c4a6e',
                         border: '1px solid',
-                        borderColor: isFront ? '#0f766e' : isRear ? '#1d4ed8' : '#7dd3fc',
+                        borderColor: isFront
+                          ? '#14b8a6'
+                          : isRear
+                            ? '#6366f1'
+                            : isDark
+                              ? '#334155'
+                              : '#7dd3fc',
                       }}
                     >
                       {formatElem(el)}
@@ -183,7 +212,7 @@ export default function StackQueueView({
           )}
         </Box>
 
-        <Typography variant="caption" sx={{ fontWeight: 700, color: '#16a34a', whiteSpace: 'nowrap' }}>
+        <Typography variant="caption" sx={{ fontWeight: 700, color: 'success.main', whiteSpace: 'nowrap' }}>
           ← Vào (Cuối)
         </Typography>
       </Stack>

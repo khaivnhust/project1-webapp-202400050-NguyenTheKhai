@@ -3,6 +3,7 @@ import {
   buildArrayTimeline,
   buildRecursionTree,
   classifyHeapStructure,
+  computeTraceMetrics,
   detectSourceReadsAndComparisons,
   diffArray,
   diffArray2D,
@@ -10,6 +11,7 @@ import {
   extractPointersAndRange,
   filterImportantSteps,
   isAdjacencyMatrix,
+  narrateStep,
 } from './diff';
 
 const intArr = (nums) => nums.map((v) => ({ type: 'int', value: v }));
@@ -251,5 +253,44 @@ describe('diffArray', () => {
     ];
     const filtered = filterImportantSteps(steps);
     expect(filtered.map((s) => s.line)).toEqual([1, 3, 5, 6]);
+  });
+
+  it('computes trace metrics and narrates swap/call/return steps in Vietnamese', () => {
+    const codeLines = ['if arr[0] > arr[1]:', 'arr[0], arr[1] = arr[1], arr[0]'];
+    const steps = [
+      {
+        line: 1,
+        event: 'step',
+        callId: 1,
+        stack: [{ function: 'main', line: 1, callId: 1, locals: { arr: { type: 'array', elements: intArr([5, 1]) } } }],
+      },
+      {
+        line: 2,
+        event: 'step',
+        callId: 1,
+        stack: [{ function: 'main', line: 2, callId: 1, locals: { arr: { type: 'array', elements: intArr([1, 5]) } } }],
+      },
+      {
+        line: 2,
+        event: 'return',
+        callId: 1,
+        returnValue: { type: 'int', value: 42 },
+        stack: [{ function: 'main', line: 2, callId: 1, locals: { arr: { type: 'array', elements: intArr([1, 5]) } } }],
+      },
+    ];
+
+    const metrics = computeTraceMetrics(steps, codeLines);
+    expect(metrics.totalSteps).toBe(3);
+    expect(metrics.swaps).toBe(1);
+    expect(metrics.comparisons).toBe(1);
+    expect(metrics.maxStackDepth).toBe(1);
+
+    const nSwap = narrateStep(steps, 1, 0, codeLines);
+    expect(nSwap.kind).toBe('swap');
+    expect(nSwap.text).toContain('Hoán đổi');
+
+    const nRet = narrateStep(steps, 2, 1, codeLines);
+    expect(nRet.kind).toBe('return');
+    expect(nRet.text).toContain('42');
   });
 });

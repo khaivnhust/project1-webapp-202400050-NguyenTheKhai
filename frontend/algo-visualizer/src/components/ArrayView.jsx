@@ -1,15 +1,16 @@
 import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Box, Chip, Stack, Typography } from '@mui/material';
+import { Box, Chip, Stack, Typography, useTheme } from '@mui/material';
 import { diffArray, extractPointersAndRange } from '../animation/diff';
+import { MONO_FONT } from '../theme';
 
 const POINTER_COLORS = [
-  '#dc2626',
-  '#2563eb',
-  '#7c3aed',
-  '#0d9488',
-  '#d97706',
-  '#db2777',
+  '#f43f5e',
+  '#3b82f6',
+  '#a855f7',
+  '#14b8a6',
+  '#f59e0b',
+  '#ec4899',
 ];
 
 function isNumericElement(el) {
@@ -40,6 +41,9 @@ export default function ArrayView({
   animationsEnabled = true,
   stepKey = 0,
 }) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === 'dark';
+
   const elements = value?.elements || [];
   const prevElements = prevValue?.elements || [];
   const earlierElements = earlierValue?.elements || null;
@@ -62,8 +66,16 @@ export default function ArrayView({
 
   if (elements.length === 0) {
     return (
-      <Box sx={{ p: 1.5, bgcolor: '#f8fafc', borderRadius: 1, border: '1px dashed #cbd5e1' }}>
-        <Typography variant="caption" sx={{ fontFamily: 'monospace', color: 'text.secondary' }}>
+      <Box
+        sx={{
+          p: 1.5,
+          bgcolor: isDark ? 'rgba(30, 41, 59, 0.5)' : '#f8fafc',
+          borderRadius: 1.5,
+          border: '1px dashed',
+          borderColor: 'divider',
+        }}
+      >
+        <Typography variant="caption" sx={{ fontFamily: MONO_FONT, color: 'text.secondary' }}>
           {name} = [] (mảng rỗng)
         </Typography>
       </Box>
@@ -87,7 +99,6 @@ export default function ArrayView({
   }
   const readSet = new Set(diff.reads);
 
-  // Assign stable color & vertical row offset for colliding pointers at the same index
   const pointerColorByName = new Map();
   pointers.forEach((p, idx) => {
     pointerColorByName.set(p.name, POINTER_COLORS[idx % POINTER_COLORS.length]);
@@ -100,11 +111,11 @@ export default function ArrayView({
   });
   const maxPointerStack = Math.max(0, ...Array.from(countAtIndex.values()));
 
-  const barWidth = Math.max(34, Math.min(52, Math.floor(540 / Math.max(elements.length, 1))));
+  const barWidth = Math.max(36, Math.min(54, Math.floor(540 / Math.max(elements.length, 1))));
   const gap = 10;
   const padX = 20;
-  const topAnnotationSpace = 38;
-  const chartHeight = useBars ? 132 : 48;
+  const topAnnotationSpace = 40;
+  const chartHeight = useBars ? 136 : 48;
   const indexRowHeight = 20;
   const pointerAreaHeight = maxPointerStack > 0 ? 22 + maxPointerStack * 17 : 8;
   const svgWidth = Math.max(280, padX * 2 + elements.length * (barWidth + gap) - gap);
@@ -117,8 +128,8 @@ export default function ArrayView({
   const valRange = Math.max(1, maxVal - minVal);
 
   const indexToX = (idx) => padX + idx * (barWidth + gap);
+  const gradPrefix = `av-${name.replace(/[^a-zA-Z0-9]/g, '')}`;
 
-  // Action summary badge
   let actionChip = null;
   if (diff.action === 'swap' && diff.swap) {
     const [a, b] = diff.swap.indices;
@@ -126,7 +137,14 @@ export default function ArrayView({
       <Chip
         size="small"
         label={`Hoán đổi [${a}] ⇄ [${b}]`}
-        sx={{ bgcolor: '#ede9fe', color: '#6d28d9', fontWeight: 700, height: 22 }}
+        sx={{
+          bgcolor: isDark ? 'rgba(139, 92, 246, 0.25)' : '#ede9fe',
+          color: isDark ? '#c4b5fd' : '#6d28d9',
+          fontWeight: 700,
+          height: 22,
+          fontFamily: MONO_FONT,
+          fontSize: '0.72rem',
+        }}
       />
     );
   } else if (diff.action === 'write' && diff.writes.length > 0) {
@@ -135,7 +153,14 @@ export default function ArrayView({
       <Chip
         size="small"
         label={`Gán [${w.index}]: ${w.oldValue ?? '?'} → ${w.newValue}`}
-        sx={{ bgcolor: '#ffedd5', color: '#c2410c', fontWeight: 700, height: 22 }}
+        sx={{
+          bgcolor: isDark ? 'rgba(249, 115, 22, 0.24)' : '#ffedd5',
+          color: isDark ? '#fdba74' : '#c2410c',
+          fontWeight: 700,
+          height: 22,
+          fontFamily: MONO_FONT,
+          fontSize: '0.72rem',
+        }}
       />
     );
   } else if (diff.comparisons.length > 0) {
@@ -145,7 +170,14 @@ export default function ArrayView({
       <Chip
         size="small"
         label={`So sánh [${c.leftIndex}] (${c.leftVal}) ${c.operator} ${rhs}`}
-        sx={{ bgcolor: '#fef3c7', color: '#92400e', fontWeight: 700, height: 22 }}
+        sx={{
+          bgcolor: isDark ? 'rgba(245, 158, 11, 0.22)' : '#fef3c7',
+          color: isDark ? '#fcd34d' : '#92400e',
+          fontWeight: 700,
+          height: 22,
+          fontFamily: MONO_FONT,
+          fontSize: '0.72rem',
+        }}
       />
     );
   }
@@ -153,7 +185,7 @@ export default function ArrayView({
   return (
     <Box>
       {(actionChip || range || (sortedIndices && sortedIndices.size > 0)) && (
-        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 0.5 }}>
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 0.75 }}>
           {actionChip}
           {range && (
             <Chip
@@ -161,21 +193,64 @@ export default function ArrayView({
               variant="outlined"
               color="info"
               label={`Vùng [${range.lowLabel}=${range.start} .. ${range.highLabel}=${range.end}]`}
-              sx={{ height: 22, fontFamily: 'monospace' }}
+              sx={{ height: 22, fontFamily: MONO_FONT, fontSize: '0.72rem' }}
             />
           )}
           {sortedIndices && sortedIndices.size > 0 && (
             <Chip
               size="small"
               label={`Đã sắp xếp: ${sortedIndices.size}/${elements.length}`}
-              sx={{ bgcolor: '#dcfce7', color: '#166534', fontWeight: 600, height: 22 }}
+              sx={{
+                bgcolor: isDark ? 'rgba(16, 185, 129, 0.22)' : '#dcfce7',
+                color: isDark ? '#6ee7b7' : '#166534',
+                fontWeight: 700,
+                height: 22,
+                fontSize: '0.72rem',
+              }}
             />
           )}
         </Stack>
       )}
 
-      <Box sx={{ overflowX: 'auto', py: 0.25 }}>
+      <Box
+        sx={{
+          overflowX: 'auto',
+          py: 0.5,
+          px: 0.5,
+          borderRadius: 2,
+          bgcolor: isDark ? 'rgba(15, 23, 42, 0.55)' : '#f8fafc',
+          border: '1px solid',
+          borderColor: 'divider',
+        }}
+      >
         <svg width={svgWidth} height={svgHeight} style={{ display: 'block' }}>
+          <defs>
+            <linearGradient id={`${gradPrefix}-blue`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#6366f1" />
+              <stop offset="100%" stopColor="#3b82f6" />
+            </linearGradient>
+            <linearGradient id={`${gradPrefix}-swap`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#a855f7" />
+              <stop offset="100%" stopColor="#7c3aed" />
+            </linearGradient>
+            <linearGradient id={`${gradPrefix}-write`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#fb923c" />
+              <stop offset="100%" stopColor="#ea580c" />
+            </linearGradient>
+            <linearGradient id={`${gradPrefix}-compare`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#fcd34d" />
+              <stop offset="100%" stopColor="#f59e0b" />
+            </linearGradient>
+            <linearGradient id={`${gradPrefix}-sorted`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#34d399" />
+              <stop offset="100%" stopColor="#059669" />
+            </linearGradient>
+            <linearGradient id={`${gradPrefix}-read`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#38bdf8" />
+              <stop offset="100%" stopColor="#2563eb" />
+            </linearGradient>
+          </defs>
+
           {/* Active range [lo, hi] shaded band */}
           {range && (
             <motion.rect
@@ -187,11 +262,11 @@ export default function ArrayView({
               transition={springTransition}
               y={topAnnotationSpace - 6}
               height={chartHeight + indexRowHeight + 8}
-              rx={8}
-              fill="rgba(59, 130, 246, 0.10)"
-              stroke="rgba(37, 99, 235, 0.35)"
+              rx={10}
+              fill={isDark ? 'rgba(99, 102, 241, 0.16)' : 'rgba(79, 70, 229, 0.08)'}
+              stroke={isDark ? 'rgba(129, 140, 248, 0.5)' : 'rgba(79, 70, 229, 0.35)'}
               strokeDasharray="4 3"
-              strokeWidth={1.2}
+              strokeWidth={1.3}
             />
           )}
 
@@ -203,8 +278,16 @@ export default function ArrayView({
               y={baseBottomY + 15}
               textAnchor="middle"
               fontSize={11}
-              fontFamily="monospace"
-              fill={range && (idx < range.start || idx > range.end) ? '#cbd5e1' : '#64748b'}
+              fontFamily={MONO_FONT}
+              fill={
+                range && (idx < range.start || idx > range.end)
+                  ? isDark
+                    ? '#334155'
+                    : '#cbd5e1'
+                  : isDark
+                    ? '#94a3b8'
+                    : '#64748b'
+              }
             >
               {idx}
             </text>
@@ -222,41 +305,40 @@ export default function ArrayView({
             const isSorted = sortedIndices ? sortedIndices.has(idx) : false;
             const outsideRange = range && (idx < range.start || idx > range.end);
 
-            let fillColor = '#3b82f6';
-            let strokeColor = '#1d4ed8';
+            let fillUrl = `url(#${gradPrefix}-blue)`;
+            let strokeColor = isDark ? '#818cf8' : '#3730a3';
             let strokeWidth = 1.2;
 
             if (isSwapped) {
-              fillColor = '#8b5cf6';
-              strokeColor = '#5b21b6';
-              strokeWidth = 2.5;
+              fillUrl = `url(#${gradPrefix}-swap)`;
+              strokeColor = isDark ? '#ddd6fe' : '#5b21b6';
+              strokeWidth = 2.4;
             } else if (writeInfo) {
-              fillColor = '#f97316';
-              strokeColor = '#c2410c';
-              strokeWidth = 2.5;
+              fillUrl = `url(#${gradPrefix}-write)`;
+              strokeColor = isDark ? '#fed7aa' : '#c2410c';
+              strokeWidth = 2.4;
             } else if (isCompared) {
-              fillColor = '#fbbf24';
-              strokeColor = '#b45309';
-              strokeWidth = 2.8;
+              fillUrl = `url(#${gradPrefix}-compare)`;
+              strokeColor = isDark ? '#fef08a' : '#b45309';
+              strokeWidth = 2.6;
             } else if (isSorted) {
-              fillColor = '#10b981';
-              strokeColor = '#047857';
-              strokeWidth = 1.5;
+              fillUrl = `url(#${gradPrefix}-sorted)`;
+              strokeColor = isDark ? '#6ee7b7' : '#047857';
+              strokeWidth = 1.6;
             } else if (isRead) {
-              fillColor = '#60a5fa';
-              strokeColor = '#1d4ed8';
-              strokeWidth = 2;
+              fillUrl = `url(#${gradPrefix}-read)`;
+              strokeColor = isDark ? '#7dd3fc' : '#1d4ed8';
+              strokeWidth = 1.8;
             }
 
             let rectY = topAnnotationSpace;
             let rectH = chartHeight;
             if (useBars) {
               const norm = (el.value - minVal) / valRange;
-              rectH = Math.max(16, Math.round(norm * (chartHeight - 12)));
+              rectH = Math.max(18, Math.round(norm * (chartHeight - 14)));
               rectY = topAnnotationSpace + (chartHeight - rectH);
             }
 
-            // Arc lift for swaps; gentle bounce for writes
             let yAnim = 0;
             if (animationsEnabled && isSwapped && diff.swap) {
               const isFirst = diff.swap.indices[0] === idx;
@@ -265,6 +347,14 @@ export default function ArrayView({
               yAnim = [0, -9, 0];
             }
 
+            const valueTextColor = useBars
+              ? isDark
+                ? '#f8fafc'
+                : '#0f172a'
+              : isCompared
+                ? '#451a03'
+                : '#ffffff';
+
             return (
               <motion.g
                 key={itemKey}
@@ -272,7 +362,7 @@ export default function ArrayView({
                 animate={{
                   x,
                   y: yAnim,
-                  opacity: outsideRange ? 0.36 : 1,
+                  opacity: outsideRange ? 0.34 : 1,
                 }}
                 transition={{
                   x: springTransition,
@@ -285,27 +375,27 @@ export default function ArrayView({
                   animate={{
                     y: rectY,
                     height: rectH,
-                    fill: fillColor,
                     stroke: strokeColor,
                   }}
                   transition={{ duration }}
                   x={0}
                   width={barWidth}
-                  rx={6}
+                  rx={7}
+                  fill={fillUrl}
                   strokeWidth={strokeWidth}
                 />
                 <motion.text
                   initial={false}
                   animate={{
-                    y: useBars ? rectY - 6 : rectY + rectH / 2 + 5,
+                    y: useBars ? rectY - 7 : rectY + rectH / 2 + 5,
                   }}
                   transition={{ duration }}
                   x={barWidth / 2}
                   textAnchor="middle"
-                  fontSize={12}
+                  fontSize={12.5}
                   fontWeight={700}
-                  fontFamily="monospace"
-                  fill={useBars ? '#0f172a' : '#ffffff'}
+                  fontFamily={MONO_FONT}
+                  fill={valueTextColor}
                 >
                   {formatElem(el)}
                 </motion.text>
@@ -314,7 +404,7 @@ export default function ArrayView({
           })}
 
           {/* Swap arc visual cue above swapped bars */}
-          {diff.swap && (
+          {diff.swap &&
             (() => {
               const [a, b] = diff.swap.indices;
               const x1 = indexToX(a) + barWidth / 2;
@@ -331,23 +421,16 @@ export default function ArrayView({
                   <path
                     d={`M ${x1} ${yArc + 12} Q ${midX} ${yArc - 8} ${x2} ${yArc + 12}`}
                     fill="none"
-                    stroke="#7c3aed"
+                    stroke="#a855f7"
                     strokeWidth={2}
                     strokeDasharray="4 2"
                   />
-                  <rect
-                    x={midX - 14}
-                    y={yArc - 10}
-                    width={28}
-                    height={16}
-                    rx={8}
-                    fill="#7c3aed"
-                  />
+                  <rect x={midX - 15} y={yArc - 10} width={30} height={17} rx={8.5} fill="#8b5cf6" />
                   <text
                     x={midX}
                     y={yArc + 2}
                     textAnchor="middle"
-                    fontSize={11}
+                    fontSize={11.5}
                     fontWeight={700}
                     fill="#ffffff"
                   >
@@ -355,8 +438,7 @@ export default function ArrayView({
                   </text>
                 </motion.g>
               );
-            })()
-          )}
+            })()}
 
           {/* Comparison arc + operator badge */}
           {!diff.swap &&
@@ -376,24 +458,17 @@ export default function ArrayView({
                     <path
                       d={`M ${x1} ${yTop + 10} Q ${midX} ${yTop - 8} ${x2} ${yTop + 10}`}
                       fill="none"
-                      stroke="#d97706"
-                      strokeWidth={1.8}
+                      stroke="#f59e0b"
+                      strokeWidth={2}
                     />
-                    <rect
-                      x={midX - 16}
-                      y={yTop - 10}
-                      width={32}
-                      height={17}
-                      rx={8}
-                      fill="#f59e0b"
-                    />
+                    <rect x={midX - 17} y={yTop - 10} width={34} height={18} rx={9} fill="#f59e0b" />
                     <text
                       x={midX}
-                      y={yTop + 2}
+                      y={yTop + 2.5}
                       textAnchor="middle"
-                      fontSize={11}
+                      fontSize={11.5}
                       fontWeight={800}
-                      fontFamily="monospace"
+                      fontFamily={MONO_FONT}
                       fill="#ffffff"
                     >
                       {cmp.operator}
@@ -408,21 +483,14 @@ export default function ArrayView({
                   animate={{ opacity: 1 }}
                   transition={{ duration }}
                 >
-                  <rect
-                    x={x1 - 24}
-                    y={yTop - 10}
-                    width={48}
-                    height={17}
-                    rx={8}
-                    fill="#f59e0b"
-                  />
+                  <rect x={x1 - 26} y={yTop - 10} width={52} height={18} rx={9} fill="#f59e0b" />
                   <text
                     x={x1}
-                    y={yTop + 2}
+                    y={yTop + 2.5}
                     textAnchor="middle"
                     fontSize={10.5}
                     fontWeight={800}
-                    fontFamily="monospace"
+                    fontFamily={MONO_FONT}
                     fill="#ffffff"
                   >
                     {cmp.operator} {cmp.rightVal}
@@ -454,7 +522,7 @@ export default function ArrayView({
                   textAnchor="middle"
                   fontSize={11.5}
                   fontWeight={700}
-                  fontFamily="monospace"
+                  fontFamily={MONO_FONT}
                   fill={ptr.color}
                 >
                   {ptr.name}
